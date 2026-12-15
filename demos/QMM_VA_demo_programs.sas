@@ -16,12 +16,14 @@
 
 /* ---- Global macro variables -------------------------------- */
 %let root     = D:\Workshop\sas_qmm_etl_bi_testing;          /* adapt to your environment */
-%let lasrhost = lasr.example.com;     /* your LASR server hostname */
-%let lasrport = 10010;                /* your LASR port            */
-%let lasrtag  = WORKSHOP;             /* your LASR tag             */
+%let lasrhost = sasbap.demo.sas.com;     /* your LASR server hostname */
+%let lasrport = 10011;                /* your LASR port            */
+%let lasrtag  = HPS;             /* your LASR tag             */
 %let nrows    = 50000;                /* 50k for demos; 10M for D9 */
 
 /* ---- Library assignments ----------------------------------- */
+options dlcreatedir;
+libname data "&root\data";
 libname SRC  "&root\data\src";
 libname MART "&root\data\mart";
 libname CTL  "&root\data\ctl";
@@ -40,13 +42,12 @@ options fullstimer msglevel=i;
    Creates all source tables with planted defects.
    Run with nrows=50000 for demos; nrows=10000000 for D9.
    ============================================================ */
-%macro section00(nrows=50000);
   /* -- Reference tables --------------------------------------- */
   data MART.ORGANISATIONS;
     length ORG_ID $6 ORG_NAME $40 REGION $10;
-    infile datalines dlm='|';
+    infile cards dlm='|';
     input ORG_ID $ ORG_NAME $ REGION $;
-    datalines;
+    cards;
   O001|Alpha Corp|North
   O002|Beta Ltd|South
   O003|Gamma Inc|East
@@ -56,9 +57,9 @@ options fullstimer msglevel=i;
 
   data MART.CATEGORIES;
     length CAT_CODE $10 CAT_NAME $40;
-    infile datalines dlm='|';
+    infile cards dlm='|';
     input CAT_CODE $ CAT_NAME $;
-    datalines;
+    cards;
   CAT_A|Category A
   CAT_B|Category B
   CAT_C|Category C
@@ -69,27 +70,28 @@ options fullstimer msglevel=i;
   /* ORG_RATES: boundary rows for display-rule testing (D6) */
   data MART.ORG_RATES;
     length ORG_ID $6 ORG_NAME $40;
-    infile datalines dlm='|';
+    infile cards dlm='|';
     input ORG_ID $ ORG_NAME $ COMPLETION_RATE;
-    datalines;
+    cards;
   O001|Alpha Corp|94.99
   O002|Beta Ltd|95.00
   O003|Gamma Inc|95.01
   O004|Delta SA|.
   ;
   run;
+%macro section00(nrows=50000);
 
   /* -- Source transactions with 5 planted defects ------------ */
   data SRC.TRANSACTIONS;
     call streaminit(42);
     length TRX_ID $20 ORG_ID $6 CATEGORY $10 STATUS $1;
     array orgs[4] $6 _temporary_ ('O001','O002','O003','O004');
-    array cats[4] $10 _temporary_ ('CAT_A','CAT_B','CAT_C','CAT_D');
+    array cat_[4] $10 _temporary_ ('CAT_A','CAT_B','CAT_C','CAT_D');
 
     do i = 1 to &nrows;
       TRX_ID   = cats('TRX-'||put(i,z7.));
       ORG_ID   = orgs[ceil(rand('uniform')*4)];
-      CATEGORY = cats[ceil(rand('uniform')*4)];
+      CATEGORY = cat_[ceil(rand('uniform')*4)];
       AMOUNT   = round(rand('uniform')*1000, 0.01);
       TRX_DATE = '01JAN2024'd + floor(rand('uniform')*730);
       STATUS   = ifc(rand('uniform') > 0.05, 'A', 'I');
@@ -204,7 +206,7 @@ title;
 
 /* Create control table if not exists */
 proc sql;
-  create table if not exists CTL.RECON_CONTROL (
+  create table CTL.RECON_CONTROL (
     run_id    char(30),
     stage     char(40),
     check     char(20),
