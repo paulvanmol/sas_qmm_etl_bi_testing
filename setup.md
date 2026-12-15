@@ -69,13 +69,8 @@ Download Eclipse Temurin 21 or 25 from https://adoptium.net. Choose the **Window
 For a silent install:
 
 ```powershell
-# JDK 21 LTS
-msiexec /i OpenJDK21U-jdk_x64_windows_hotspot_21.x.x.msi /quiet `
-  ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome
-
-# or JDK 25 (if already downloaded)
-msiexec /i OpenJDK25U-jdk_x64_windows_hotspot_25.x.x.msi /quiet `
-  ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome
+# JDK 25 (if already downloaded)
+msiexec /i OpenJDK25U-jdk_x64_windows_hotspot_25.x.x.msi /quiet ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome
 ```
 
 ### 2.2 Set JAVA_HOME
