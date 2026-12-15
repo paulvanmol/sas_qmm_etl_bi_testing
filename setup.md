@@ -128,16 +128,16 @@ This runs Jenkins directly from its `.war` file as a Windows service using the J
 
 ```powershell
 # Create a folder for Jenkins
-New-Item -ItemType Directory -Force -Path "C:\Jenkins"
+New-Item -ItemType Directory -Force -Path "D:\Jenkins"
 
 # Download the latest Jenkins LTS WAR directly
 $ltsUrl = "https://get.jenkins.io/war-stable/latest/jenkins.war"
-Invoke-WebRequest -Uri $ltsUrl -OutFile "C:\Jenkins\jenkins.war"
+Invoke-WebRequest -Uri $ltsUrl -OutFile "D:\Jenkins\jenkins.war"
 ```
 
 Verify the download:
 ```powershell
-Get-Item "C:\Jenkins\jenkins.war" | Select-Object Name, Length
+Get-Item "D:\Jenkins\jenkins.war" | Select-Object Name, Length
 # Expected: jenkins.war, ~90MB
 ```
 
@@ -146,8 +146,8 @@ Get-Item "C:\Jenkins\jenkins.war" | Select-Object Name, Length
 ```powershell
 # Open a PowerShell window and run Jenkins interactively
 # This creates the Jenkins home folder and shows the initial admin password
-$env:JENKINS_HOME = "C:\Jenkins\home"
-& "java" -jar "C:\Jenkins\jenkins.war" --httpPort=8080
+$env:JENKINS_HOME = "D:\Jenkins\home"
+& "java" -jar "D:\Jenkins\jenkins.war" --httpPort=8085
 ```
 
 Wait for the line:
@@ -155,7 +155,7 @@ Wait for the line:
 Jenkins is fully up and running
 ```
 
-Open `http://localhost:8080` in a browser. The setup wizard will appear. Note the initial admin password printed in the console output (or find it at `C:\Jenkins\home\secrets\initialAdminPassword`).
+Open `http://localhost:8085` in a browser. The setup wizard will appear. Note the initial admin password printed in the console output (or find it at `D:\Jenkins\home\secrets\initialAdminPassword`).
 
 Press `Ctrl+C` to stop Jenkins once you have confirmed it starts. Proceed to Step 3 to install it as a service.
 
@@ -166,10 +166,10 @@ WinSW wraps any executable as a Windows service without an MSI.
 ```powershell
 # Download WinSW (Windows Service Wrapper)
 $winswUrl = "https://github.com/winsw/winsw/releases/latest/download/WinSW-x64.exe"
-Invoke-WebRequest -Uri $winswUrl -OutFile "C:\Jenkins\jenkins-service.exe"
+Invoke-WebRequest -Uri $winswUrl -OutFile "D:\Jenkins\jenkins-service.exe"
 ```
 
-Create the service configuration file `C:\Jenkins\jenkins-service.xml`:
+Create the service configuration file `D:\Jenkins\jenkins-service.xml`:
 
 ```powershell
 @"
@@ -178,18 +178,18 @@ Create the service configuration file `C:\Jenkins\jenkins-service.xml`:
   <name>Jenkins</name>
   <description>Jenkins Automation Server (SAS QMM Workshop)</description>
   <executable>java</executable>
-  <arguments>-Xmx512m -DJENKINS_HOME=C:\Jenkins\home -jar C:\Jenkins\jenkins.war --httpPort=8080</arguments>
+  <arguments>-Xmx512m -DJENKINS_HOME=D:\Jenkins\home -jar D:\Jenkins\jenkins.war --httpPort=8085</arguments>
   <logmode>rotate</logmode>
-  <logpath>C:\Jenkins\logs</logpath>
+  <logpath>D:\Jenkins\logs</logpath>
 </service>
-"@ | Set-Content "C:\Jenkins\jenkins-service.xml" -Encoding UTF8
+"@ | Set-Content "D:\Jenkins\jenkins-service.xml" -Encoding UTF8
 ```
 
 Install and start the service:
 
 ```powershell
 # Run as Administrator
-cd C:\Jenkins
+cd D:\Jenkins
 .\jenkins-service.exe install
 .\jenkins-service.exe start
 
@@ -205,11 +205,11 @@ Get-Service -Name Jenkins | Select-Object Name, Status
 Get-Service -Name Jenkins
 
 # Check port 8080 is listening
-Test-NetConnection -ComputerName localhost -Port 8080
+Test-NetConnection -ComputerName localhost -Port 8085
 # Expected: TcpTestSucceeded : True
 ```
 
-Open `http://localhost:8080` — the Jenkins dashboard should load.
+Open `http://localhost:8085` — the Jenkins dashboard should load.
 
 #### Useful service management commands
 
@@ -224,17 +224,17 @@ Open `http://localhost:8080` — the Jenkins dashboard should load.
 .\jenkins-service.exe uninstall
 
 # View Jenkins logs
-Get-Content "C:\Jenkins\logs\jenkins.out.log" -Tail 50
+Get-Content "D:\Jenkins\logs\jenkins.out.log" -Tail 50
 ```
 
 ---
 
 ### 3.3 Initial Setup Wizard
 
-1. Open a browser and navigate to `http://localhost:8080`.
-2. Enter the initial admin password from `C:\Jenkins\home\secrets\initialAdminPassword`:
+1. Open a browser and navigate to `http://localhost:8085`.
+2. Enter the initial admin password from `D:\Jenkins\home\secrets\initialAdminPassword`:
    ```powershell
-   Get-Content "C:\Jenkins\home\secrets\initialAdminPassword"
+   Get-Content "D:\Jenkins\home\secrets\initialAdminPassword"
    ```
 3. Click **Install suggested plugins**.
 4. Additionally install these plugins via **Manage Jenkins → Plugin Manager → Available**:
@@ -260,7 +260,7 @@ The pipeline must run on the Windows machine that has SAS 9.4 installed.
 
 ### 3.5 Verify Jenkins
 
-Browse to `http://localhost:8080`. The Jenkins dashboard should load with no errors.
+Browse to `http://localhost:8085`. The Jenkins dashboard should load with no errors.
 
 ---
 
@@ -285,7 +285,7 @@ Browse to `http://localhost:8080`. The Jenkins dashboard should load with no err
 Triggering the Jenkins pipeline automatically on every GitLab push:
 
 1. In GitLab, open your project and go to **Settings → Integrations → Jenkins CI**.
-2. Set **Jenkins URL:** `http://<jenkins-host>:8080`
+2. Set **Jenkins URL:** `http://<jenkins-host>:8085`
 3. Set **Project name:** `SAS-QMM-CI-Pipeline`
 4. Add a secret token and copy it.
 5. In Jenkins, go to the pipeline job → **Configure → Build Triggers** → tick **Build when a change is pushed to GitLab** and paste the secret token.
@@ -400,7 +400,7 @@ Run every check in order. All expected outputs must match before proceeding to w
 | 1 | Git installed | `git --version` | `git version 2.x.x` |
 | 2 | Repo cloned | `dir D:\Workshop\sas_qmm_etl_bi_testing\demos` | Lists Demo_01 through Demo_10 |
 | 3 | Java installed | `java -version` | `openjdk version "21..."` (or `"25..."`) |
-| 4 | Jenkins running | Browser: `http://localhost:8080` | Jenkins dashboard loads |
+| 4 | Jenkins running | Browser: `http://localhost:8085` | Jenkins dashboard loads |
 | 5 | Jenkins agent connected | Manage Jenkins → Nodes → `sasbap-sas94` | Status: Connected |
 | 6 | SAS batch works | Run the command below | Log file created, no ERROR |
 | 7 | SASUnit accessible | Run `options sasautos=...` then `%initSASUnit(...)` | No unresolved macro |
@@ -478,7 +478,7 @@ D:\Workshop\sas_qmm_etl_bi_testing\                          # Git clone root / 
 | Symptom | Cause | Fix |
 |---|---|---|
 | Jenkins can't connect to SAS agent | Agent service not running or firewall blocking the JNLP port (50000) | Start the Jenkins agent service on the SAS machine; open port 50000 in Windows Firewall |
-| Jenkins initial admin password not found | WAR install uses a different home path than MSI | Password is at `C:\Jenkins\home\secrets\initialAdminPassword` — run `Get-Content "C:\Jenkins\home\secrets\initialAdminPassword"` |
+| Jenkins initial admin password not found | WAR install uses a different home path than MSI | Password is at `D:\Jenkins\home\secrets\initialAdminPassword` — run `Get-Content "D:\Jenkins\home\secrets\initialAdminPassword"` |
 | SAS batch exits with error but no `ERROR:` in log | SAS wrote to a different log path, or the log was truncated | Check that the `-log` path is writable; run with `-fullstimer` and inspect the last lines of the log |
 | SASUnit macros not found (`%initSASUnit` unresolved) | `d:\SASUnit\sas` not on the autocall path | Add `options sasautos=('d:\SASUnit\sas' sasautos);` before calling SASUnit macros |
 | DI Studio Git menu missing (Linux/AWS) | Git plug-in GUI is Windows-only | Use the command-line Git workflow on the SAS server instead; the plug-in is not available on Linux or AWS SAS environments |
@@ -499,10 +499,10 @@ D:\Workshop\sas_qmm_etl_bi_testing\                          # Git clone root / 
 | Metadata server | `sasbap.demo.sas.com:8561` |
 | Workshop clone path | `D:\Workshop\sas_qmm_etl_bi_testing` |
 | SASUnit install path | `d:\SASUnit` |
-| Jenkins URL | `http://localhost:8080` |
-| Jenkins home | `C:\Jenkins\home` |
-| Jenkins WAR | `C:\Jenkins\jenkins.war` |
-| Jenkins service wrapper | `C:\Jenkins\jenkins-service.exe` |
+| Jenkins URL | `http://localhost:8085` |
+| Jenkins home | `D:\Jenkins\home` |
+| Jenkins WAR | `D:\Jenkins\jenkins.war` |
+| Jenkins service wrapper | `D:\Jenkins\jenkins-service.exe` |
 | Jenkins agent name | `sasbap-sas94` |
 
 ---

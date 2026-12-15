@@ -17,7 +17,7 @@ Before starting, confirm that every item below is in place. The demo will not ru
 | DI Studio 4.x client installed | Open DI Studio; check **Help > About** |
 | Git client on the SAS server | `git --version` → must return 2.x or higher |
 | GitLab repository created | Browse to `http://gitlab.demo.sas.com/sas-workshop/qmm-testing.git` |
-| Jenkins server reachable from the SAS server | `http://<jenkins-server>:8080` loads in a browser |
+| Jenkins server reachable from the SAS server | `http://<jenkins-server>:8085` loads in a browser |
 | Jenkins SAS batch agent configured | Jenkins **Manage Nodes** shows the agent as online |
 | PowerShell 5.1+ on the Jenkins agent | `$PSVersionTable.PSVersion` from a PS prompt |
 | Windows OS on SAS Server | The DI Studio Git plug-in GUI requires the SAS server to run on Windows. Remote Linux/AWS SAS servers are not supported. Use command-line Git + Jenkins on Linux instead. |
@@ -252,7 +252,7 @@ The `-Pattern` argument is a regex that catches both runtime SAS errors (`ERROR:
 
 2. Set **URL** to:
    ```
-   http://<jenkins-server>:8080/project/sas-qmm-cicd
+   http://<jenkins-server>:8085/project/sas-qmm-cicd
    ```
    Replace `<jenkins-server>` with the hostname or IP of your Jenkins server and `sas-qmm-cicd` with the exact name of the Jenkins pipeline job.
 
@@ -294,7 +294,7 @@ The sequence below describes one complete development cycle from code change to 
 
 4. **Push.** The developer clicks **Push**. The commit lands on `origin/develop` in GitLab. The push event fires the GitLab webhook.
 
-5. **Webhook fires.** GitLab sends a POST to `http://<jenkins-server>:8080/project/sas-qmm-cicd`. Jenkins receives the payload and queues a new build of `sas-qmm-cicd`.
+5. **Webhook fires.** GitLab sends a POST to `http://<jenkins-server>:8085/project/sas-qmm-cicd`. Jenkins receives the payload and queues a new build of `sas-qmm-cicd`.
 
 6. **Stage 1 — Checkout.** Jenkins pulls the latest `develop` branch into the Jenkins agent workspace at `D:\Workshop\sas_qmm_etl_bi_testing`.
 

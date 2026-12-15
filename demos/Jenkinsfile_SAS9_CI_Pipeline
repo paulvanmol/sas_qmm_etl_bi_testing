@@ -14,7 +14,7 @@
 //
 // GitLab webhook setup: configure a Push Events + Merge Request Events
 // webhook in GitLab Settings > Webhooks pointing to:
-//   http://<jenkins-server>:8080/project/<job-name>
+//   http://<jenkins-server>:8085/project/<job-name>
 // Generate and match the secret token in the Jenkins GitLab Plugin.
 //
 // ${env.WORKSPACE}: Jenkins built-in variable that resolves to the

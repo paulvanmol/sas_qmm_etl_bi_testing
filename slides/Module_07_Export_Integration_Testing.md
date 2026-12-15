@@ -239,7 +239,7 @@ SAS Management Console → Stored Process Manager
 /* Call VA REST API to get report metadata */
 filename resp temp;
 proc http
-  url    = "https://va-server:8080/SASVisualAnalytics/rest/reports"
+  url    = "https://va-server:8085/SASVisualAnalytics/rest/reports"
   method = "GET"
   out    = resp
   ct     = "application/json";
