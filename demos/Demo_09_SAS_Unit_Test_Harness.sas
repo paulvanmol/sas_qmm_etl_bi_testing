@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    SASUNIT — PRODUCTION-RECOMMENDED OPEN-SOURCE TESTING FRAMEWORK
    ==============================================================
 
@@ -40,7 +40,7 @@
    1. Macro definitions
    ============================================================ */
 
-%macro assert_init(suite_name=SAS_Unit_Tests, output_dir=d:\workshop\test-results\unit);
+%macro assert_init(suite_name=SAS_Unit_Tests, output_dir=D:\Workshop\sas_qmm_etl_bi_testing\test-results\unit);
 
     /* Store suite configuration in global macro variables */
     %global _ASSERT_SUITE_NAME_;
@@ -187,7 +187,7 @@
    2. Run test suite
    ============================================================ */
 
-%assert_init(suite_name=SASHELP_CARS_Tests, output_dir=d:\workshop\test-results\unit);
+%assert_init(suite_name=SASHELP_CARS_Tests, output_dir=D:\Workshop\sas_qmm_etl_bi_testing\test-results\unit);
 
 
 /* ------------------------------------------------------------ */

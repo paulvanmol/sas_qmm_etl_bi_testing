@@ -1,4 +1,4 @@
-# SAS QMM Testing Workshop — Quick Reference Card
+﻿# SAS QMM Testing Workshop — Quick Reference Card
 ## Keep this handy during labs and demos
 
 ---
@@ -159,8 +159,8 @@ Key NOTEs to check:
 ```powershell
 # Run a SAS program from the command line
 "D:\Program Files\SASHome\SASFoundation\9.4\sas.exe" `
-  -sysin  "d:\workshop\demos\my_program.sas" `
-  -log    "d:\workshop\logs\my_program.log"  `
+  -sysin  "D:\Workshop\sas_qmm_etl_bi_testing\demos\my_program.sas" `
+  -log    "D:\Workshop\sas_qmm_etl_bi_testing\logs\my_program.log"  `
   -config "d:\SAS\Config\Lev1\SASApp\sasv9.cfg" `
   -nosplash `
   -nologo
@@ -181,7 +181,7 @@ Key NOTEs to check:
 Scan a SAS log for `ERROR:` and `WARNING:` lines and count each:
 
 ```powershell
-$log = "d:\workshop\logs\my_program.log"
+$log = "D:\Workshop\sas_qmm_etl_bi_testing\logs\my_program.log"
 $errors   = Select-String -Path $log -Pattern "^ERROR:"   | Measure-Object | Select-Object -ExpandProperty Count
 $warnings = Select-String -Path $log -Pattern "^WARNING:" | Measure-Object | Select-Object -ExpandProperty Count
 Write-Host "ERRORs: $errors   WARNINGs: $warnings"
@@ -192,17 +192,17 @@ if ($errors -gt 0) { exit 1 }
 
 ### Git Commands — DI Studio Workflow
 
-Workshop repository root: `d:\workshop\sas-di-jobs`
+Workshop repository root: `D:\Workshop\sas_qmm_etl_bi_testing\sas-di-jobs`
 
 ```bash
 # Clone the repository to the workshop path
-git clone http://gitlab.demo.sas.com/sas-di-jobs.git d:\workshop\sas-di-jobs
+git clone http://gitlab.demo.sas.com/sas-di-jobs.git D:\Workshop\sas_qmm_etl_bi_testing\sas-di-jobs
 
 # Check which files have changed
 git status
 
 # Stage a modified DI job artefact
-git add d:\workshop\sas-di-jobs\jobs\MY_ETL_JOB.xml
+git add D:\Workshop\sas_qmm_etl_bi_testing\sas-di-jobs\jobs\MY_ETL_JOB.xml
 
 # Commit staged changes with a message
 git commit -m "feat: add reconciliation step to MY_ETL_JOB"
@@ -235,6 +235,6 @@ git push origin main
 
 ---
 
-> 📦 **GitHub:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing — clone to `d:\workshop`
+> 📦 **GitHub:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing — clone to `D:\Workshop\sas_qmm_etl_bi_testing`
 
 *SAS QMM ETL & BI Testing Workshop — Quick Reference*

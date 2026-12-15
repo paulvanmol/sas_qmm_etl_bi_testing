@@ -1,4 +1,4 @@
-# Demo 10 — DI Studio Git Plug-in & Jenkins CI Workflow
+﻿# Demo 10 — DI Studio Git Plug-in & Jenkins CI Workflow
 ## Connecting SAS DI Studio 4.x to GitLab and Jenkins
 
 **SAS 9.4 | DI Studio 4.x | GitLab | Jenkins**
@@ -40,11 +40,11 @@ Before starting, confirm that every item below is in place. The demo will not ru
 
 4. Set **Local repository path** to:
    ```
-   d:\workshop\di_jobs
+   D:\Workshop\sas_qmm_etl_bi_testing\di_jobs
    ```
    This is the folder where DI Studio exports job XML files before committing. The folder must exist; create it if needed:
    ```bat
-   mkdir d:\workshop\di_jobs
+   mkdir D:\Workshop\sas_qmm_etl_bi_testing\di_jobs
    ```
 
 5. Set **Remote URL** to:
@@ -79,10 +79,10 @@ Before starting, confirm that every item below is in place. The demo will not ru
 
 ### 3.1 Recommended Directory Tree
 
-Maintain this layout inside `d:\workshop\di_jobs` (the local Git repository). The same structure is shown in the Module 10 slide deck.
+Maintain this layout inside `D:\Workshop\sas_qmm_etl_bi_testing\di_jobs` (the local Git repository). The same structure is shown in the Module 10 slide deck.
 
 ```
-d:\workshop\di_jobs\
+D:\Workshop\sas_qmm_etl_bi_testing\di_jobs\
 ├── src\
 │   ├── sas\                   # Hand-written SAS programs
 │   │   ├── macros\
@@ -115,7 +115,7 @@ d:\workshop\di_jobs\
 
 ### 3.2 `.gitignore` Content
 
-Create `d:\workshop\di_jobs\.gitignore` with the following content to exclude SAS work files, logs, and other transient output:
+Create `D:\Workshop\sas_qmm_etl_bi_testing\di_jobs\.gitignore` with the following content to exclude SAS work files, logs, and other transient output:
 
 ```gitignore
 # SAS log and list files
@@ -162,7 +162,7 @@ The following steps commit the DI job `ETL_Load_Sales_Facts` from DI Studio to G
 
 2. Right-click `ETL_Load_Sales_Facts` → **Git > Export to Local Repository**. DI Studio serialises the full job definition to:
    ```
-   d:\workshop\di_jobs\src\di_jobs\ETL_Load_Sales_Facts.xml
+   D:\Workshop\sas_qmm_etl_bi_testing\di_jobs\src\di_jobs\ETL_Load_Sales_Facts.xml
    ```
    The XML contains all mappings, transformations, loop settings, and metadata references for the job.
 
@@ -179,11 +179,11 @@ The following steps commit the DI job `ETL_Load_Sales_Facts` from DI Studio to G
    feat: add null-check on CUSTOMER_ID in ETL_Load_Sales_Facts
    ```
 
-7. Click **Commit**. This records the change in the local Git repository at `d:\workshop\di_jobs`.
+7. Click **Commit**. This records the change in the local Git repository at `D:\Workshop\sas_qmm_etl_bi_testing\di_jobs`.
 
 8. Click **Push**. DI Studio pushes the commit to `origin/develop` on GitLab.
 
-   > **Tip:** If the push is rejected with "non-fast-forward", someone else pushed to `develop` since your last pull. Click **Pull** (or run `git pull --rebase` in a command prompt inside `d:\workshop\di_jobs`), resolve any conflicts, then push again.
+   > **Tip:** If the push is rejected with "non-fast-forward", someone else pushed to `develop` since your last pull. Click **Pull** (or run `git pull --rebase` in a command prompt inside `D:\Workshop\sas_qmm_etl_bi_testing\di_jobs`), resolve any conflicts, then push again.
 
 9. In GitLab, navigate to the repository and open a **Merge Request** from `develop` into `main`. Completing the merge request triggers the Jenkins CI pipeline via webhook (configured in Part 6). It also gives a peer reviewer the chance to inspect the XML diff before the change reaches `main`.
 
@@ -197,8 +197,8 @@ Jenkins invokes SAS in batch mode using the following command. Run it manually f
 
 ```bat
 "D:\Program Files\SASHome\SASFoundation\9.4\sas.exe" ^
-  -sysin d:\workshop\tests\unit\run_all_unit_tests.sas ^
-  -log   d:\workshop\logs\unit_tests.log ^
+  -sysin D:\Workshop\sas_qmm_etl_bi_testing\tests\unit\run_all_unit_tests.sas ^
+  -log   D:\Workshop\sas_qmm_etl_bi_testing\logs\unit_tests.log ^
   -config d:\SAS\Config\Lev1\SASApp\sasv9.cfg ^
   -metaserver sasbap.demo.sas.com ^
   -metaport 8561 ^
@@ -226,7 +226,7 @@ Jenkins invokes SAS in batch mode using the following command. Run it manually f
 After every SAS batch invocation, run the following PowerShell snippet to detect failures. This snippet is used verbatim inside the Jenkinsfile.
 
 ```powershell
-$logFile = 'd:\workshop\logs\unit_tests.log'
+$logFile = 'D:\Workshop\sas_qmm_etl_bi_testing\logs\unit_tests.log'
 $errors  = Select-String -Path $logFile -Pattern 'ERROR:|TEST .* FAIL'
 if ($errors.Count -gt 0) {
     Write-Host "SAS test failures detected:"
@@ -286,7 +286,7 @@ The sequence below describes one complete development cycle from code change to 
 
 1. **Developer saves a DI job.** The developer modifies the `ETL_Load_Sales_Facts` job in DI Studio (adds a null-check transformation on `CUSTOMER_ID`).
 
-2. **Export XML.** The developer right-clicks the job → **Git > Export to Local Repository**. DI Studio writes the updated `ETL_Load_Sales_Facts.xml` to `d:\workshop\di_jobs\src\di_jobs\`.
+2. **Export XML.** The developer right-clicks the job → **Git > Export to Local Repository**. DI Studio writes the updated `ETL_Load_Sales_Facts.xml` to `D:\Workshop\sas_qmm_etl_bi_testing\di_jobs\src\di_jobs\`.
 
 3. **Commit.** The developer stages the file, writes the commit message (`feat: add null-check on CUSTOMER_ID`), and clicks **Commit**.
 
@@ -294,11 +294,11 @@ The sequence below describes one complete development cycle from code change to 
 
 5. **Webhook fires.** GitLab sends a POST to `http://<jenkins-server>:8080/project/sas-qmm-cicd`. Jenkins receives the payload and queues a new build of `sas-qmm-cicd`.
 
-6. **Stage 1 — Checkout.** Jenkins pulls the latest `develop` branch into the Jenkins agent workspace at `d:\workshop`.
+6. **Stage 1 — Checkout.** Jenkins pulls the latest `develop` branch into the Jenkins agent workspace at `D:\Workshop\sas_qmm_etl_bi_testing`.
 
-7. **Stage 2 — SAS Syntax Check.** Jenkins discovers all `.sas` files under `d:\workshop\src`, runs each through `sas.exe -syntaxcheck`, and parses the resulting logs for `ERROR:`. Any syntax error fails the build here, before any test runs.
+7. **Stage 2 — SAS Syntax Check.** Jenkins discovers all `.sas` files under `D:\Workshop\sas_qmm_etl_bi_testing\src`, runs each through `sas.exe -syntaxcheck`, and parses the resulting logs for `ERROR:`. Any syntax error fails the build here, before any test runs.
 
-8. **Stage 3 — Unit Tests.** Jenkins runs `run_all_unit_tests.sas` in SAS batch mode. The `%assert_finish` macro writes JUnit XML to `d:\workshop\test-results\unit\`. Jenkins parses the SAS log and publishes the JUnit XML. Test results appear in the Jenkins build page.
+8. **Stage 3 — Unit Tests.** Jenkins runs `run_all_unit_tests.sas` in SAS batch mode. The `%assert_finish` macro writes JUnit XML to `D:\Workshop\sas_qmm_etl_bi_testing\test-results\unit\`. Jenkins parses the SAS log and publishes the JUnit XML. Test results appear in the Jenkins build page.
 
 9. **Stage 4 — Integration Tests.** The same pattern runs `run_all_integration_tests.sas`, covering multi-job sequences and cross-system data flows.
 

@@ -1,4 +1,4 @@
-# SAS QMM Testing Workshop — Lab Exercise Guide
+﻿# SAS QMM Testing Workshop — Lab Exercise Guide
 ## Hands-on Exercises for All Modules
 
 ---
@@ -259,7 +259,7 @@ Run the SAS unit test harness, inspect the JUnit XML output, and record the resu
 #### Steps
 1. Open SAS Enterprise Guide and run `demos/Demo_09_SAS_Unit_Test_Harness.sas`
 2. Locate the generated XML output file at:
-   `d:\workshop\test-results\unit\sas_unit_results.xml`
+   `D:\Workshop\sas_qmm_etl_bi_testing\test-results\unit\sas_unit_results.xml`
 3. Open the XML file and identify:
    - The `testsuite` name attribute
    - The total number of `<testcase>` elements
@@ -297,7 +297,7 @@ Follow along as the instructor demonstrates the DI Studio Git plug-in workflow u
 
 #### Instructor demonstrates
 1. Opening DI Studio → **Tools → Preferences → Git Configuration** panel
-2. Setting the repository path to `d:\workshop\sas-di-jobs`
+2. Setting the repository path to `D:\Workshop\sas_qmm_etl_bi_testing\sas-di-jobs`
 3. Committing a sample DI job and viewing the commit in GitLab
 
 #### Comprehension Questions

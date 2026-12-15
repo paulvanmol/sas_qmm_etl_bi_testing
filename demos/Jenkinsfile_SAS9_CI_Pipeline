@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // SOURCE: SAS Communities blog series — SAS 9.4 CI/CD with Jenkins and GitLab
 // Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 //
@@ -75,7 +75,7 @@ pipeline {
         SAS_CFG       = 'd:\\SAS\\Config\\Lev1\\SASApp\\sasv9.cfg'
         SAS_META_HOST = 'sasbap.demo.sas.com'
         SAS_META_PORT = '8561'
-        WORKSPACE_DIR = 'd:\\workshop'
+        WORKSPACE_DIR = 'D:\\Workshop\\sas_qmm_etl_bi_testing'
     }
 
     // ---------------------------------------------------------------------------
@@ -129,7 +129,7 @@ pipeline {
 
         // -----------------------------------------------------------------------
         // Stage 2 — SAS Syntax Check
-        // Discover every .sas file under d:\workshop\src and run SAS in
+        // Discover every .sas file under D:\Workshop\sas_qmm_etl_bi_testing\src and run SAS in
         // -syntaxcheck mode.  Fail if any log contains 'ERROR:'.
         // -----------------------------------------------------------------------
         stage('SAS Syntax Check') {
@@ -188,7 +188,7 @@ pipeline {
         // -----------------------------------------------------------------------
         // Stage 3 — Unit Tests
         // Run the SAS unit-test driver program.  The SAS %assert macro writes
-        // JUnit XML to d:\workshop\test-results\unit\; we only read that output.
+        // JUnit XML to D:\Workshop\sas_qmm_etl_bi_testing\test-results\unit\; we only read that output.
         // -----------------------------------------------------------------------
         stage('Unit Tests') {
             steps {

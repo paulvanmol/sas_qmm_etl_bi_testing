@@ -1,4 +1,4 @@
-# SETUP — SAS QMM ETL & BI Testing Workshop
+﻿# SETUP — SAS QMM ETL & BI Testing Workshop
 
 **GitHub repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 
@@ -38,13 +38,13 @@ git --version
 ### 1.2 Clone the Workshop Repository
 
 ```powershell
-git clone https://github.com/paulvanmol/sas_qmm_etl_bi_testing.git d:\workshop
+git clone https://github.com/paulvanmol/sas_qmm_etl_bi_testing.git D:\Workshop\sas_qmm_etl_bi_testing
 ```
 
 ### 1.3 Expected Folder Structure After Clone
 
 ```
-d:\workshop\
+D:\Workshop\sas_qmm_etl_bi_testing\
   slides\         # Module slide decks (Markdown)
   demos\          # Demo SAS programs, Jenkinsfile, workflow guides
   handouts\       # Quick reference cards and lab sheets
@@ -54,58 +54,188 @@ d:\workshop\
   jenkins\        # Jenkins helper scripts and pipeline configuration notes
 ```
 
-> **Note:** `d:\workshop` is also used as the Jenkins agent workspace root (see Section 3).
+> **Note:** `D:\Workshop\sas_qmm_etl_bi_testing` is also used as the Jenkins agent workspace root (see Section 3).
 
 ---
 
 ## Section 2 — Install Java (Jenkins Prerequisite)
 
-Jenkins requires a Java Development Kit. Use JDK 17 LTS (Eclipse Temurin).
+Jenkins LTS requires **JDK 21 or JDK 25**. JDK 17 is no longer supported as of Jenkins 2.463+. Use JDK 25 (or JDK 21 LTS) from Eclipse Temurin.
 
 ### 2.1 Download and Install
 
-Download Eclipse Temurin 17 from https://adoptium.net. Choose the **Windows x64 MSI** installer for JDK 17 (LTS).
+Download Eclipse Temurin 21 or 25 from https://adoptium.net. Choose the **Windows x64 MSI** installer.
 
 For a silent install:
 
 ```powershell
-msiexec /i OpenJDK17U-jdk_x64_windows_hotspot_17.x.x.msi /quiet ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome
+# JDK 21 LTS
+msiexec /i OpenJDK21U-jdk_x64_windows_hotspot_21.x.x.msi /quiet `
+  ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome
+
+# or JDK 25 (if already downloaded)
+msiexec /i OpenJDK25U-jdk_x64_windows_hotspot_25.x.x.msi /quiet `
+  ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome
 ```
 
 ### 2.2 Set JAVA_HOME
 
 If the installer did not set it automatically:
 
-1. Open **System Properties → Advanced → Environment Variables**.
-2. Under **System variables**, add:
-   - Variable name: `JAVA_HOME`
-   - Variable value: `C:\Program Files\Eclipse Adoptium\jdk-17.x.x.x-hotspot`
-3. Append `%JAVA_HOME%\bin` to the `Path` system variable.
+```powershell
+# PowerShell (run as Administrator) — adjust version number to match your install
+$javaHome = "C:\Program Files\Eclipse Adoptium\jdk-21.x.x.x-hotspot"
+[System.Environment]::SetEnvironmentVariable("JAVA_HOME", $javaHome, "Machine")
+$path = [System.Environment]::GetEnvironmentVariable("Path", "Machine")
+[System.Environment]::SetEnvironmentVariable("Path", "$path;$javaHome\bin", "Machine")
+```
+
+Or manually: **System Properties → Advanced → Environment Variables → System variables**:
+- Add `JAVA_HOME` = `C:\Program Files\Eclipse Adoptium\jdk-21.x.x.x-hotspot`
+- Append `%JAVA_HOME%\bin` to `Path`
 
 ### 2.3 Verify
 
 ```powershell
 java -version
-# Expected: openjdk version "17.x.x" ...
+# Expected: openjdk version "21.x.x" (or "25.x.x")
 ```
 
 ---
 
 ## Section 3 — Install Jenkins
 
-### 3.1 Download and Install
+> ⚠️ **Windows Defender note:** The Jenkins `.msi` installer is commonly blocked by Windows Defender on managed machines. Use the **CLI/WAR method** in Section 3.2 instead — it requires no installer, no admin elevation beyond Java, and is not blocked by antivirus.
+
+### 3.1 Option A — MSI Installer (if not blocked)
 
 Download the Windows LTS installer from https://www.jenkins.io/download/ (choose the **Windows** package under **LTS**).
 
 Run the installer. Accept the defaults:
 - Install as a Windows service
 - Default port: **8080**
-- Use the Java installation detected automatically (JDK 17 from Section 2)
+- Use the Java installation detected automatically (JDK 21 or 25 from Section 2)
 
-### 3.2 Initial Setup Wizard
+Skip to Section 3.3 if the MSI installs successfully.
+
+---
+
+### 3.2 Option B — CLI/WAR Method (recommended — no MSI, no Defender block)
+
+This runs Jenkins directly from its `.war` file as a Windows service using the Jenkins Windows Service Wrapper (`WinSW`). No MSI installer is involved.
+
+#### Step 1 — Download the Jenkins WAR
+
+```powershell
+# Create a folder for Jenkins
+New-Item -ItemType Directory -Force -Path "C:\Jenkins"
+
+# Download the latest Jenkins LTS WAR directly
+$ltsUrl = "https://get.jenkins.io/war-stable/latest/jenkins.war"
+Invoke-WebRequest -Uri $ltsUrl -OutFile "C:\Jenkins\jenkins.war"
+```
+
+Verify the download:
+```powershell
+Get-Item "C:\Jenkins\jenkins.war" | Select-Object Name, Length
+# Expected: jenkins.war, ~90MB
+```
+
+#### Step 2 — Run Jenkins manually first (verify it works)
+
+```powershell
+# Open a PowerShell window and run Jenkins interactively
+# This creates the Jenkins home folder and shows the initial admin password
+$env:JENKINS_HOME = "C:\Jenkins\home"
+& "java" -jar "C:\Jenkins\jenkins.war" --httpPort=8080
+```
+
+Wait for the line:
+```
+Jenkins is fully up and running
+```
+
+Open `http://localhost:8080` in a browser. The setup wizard will appear. Note the initial admin password printed in the console output (or find it at `C:\Jenkins\home\secrets\initialAdminPassword`).
+
+Press `Ctrl+C` to stop Jenkins once you have confirmed it starts. Proceed to Step 3 to install it as a service.
+
+#### Step 3 — Install Jenkins as a Windows Service (WinSW)
+
+WinSW wraps any executable as a Windows service without an MSI.
+
+```powershell
+# Download WinSW (Windows Service Wrapper)
+$winswUrl = "https://github.com/winsw/winsw/releases/latest/download/WinSW-x64.exe"
+Invoke-WebRequest -Uri $winswUrl -OutFile "C:\Jenkins\jenkins-service.exe"
+```
+
+Create the service configuration file `C:\Jenkins\jenkins-service.xml`:
+
+```powershell
+@"
+<service>
+  <id>Jenkins</id>
+  <name>Jenkins</name>
+  <description>Jenkins Automation Server (SAS QMM Workshop)</description>
+  <executable>java</executable>
+  <arguments>-Xmx512m -DJENKINS_HOME=C:\Jenkins\home -jar C:\Jenkins\jenkins.war --httpPort=8080</arguments>
+  <logmode>rotate</logmode>
+  <logpath>C:\Jenkins\logs</logpath>
+</service>
+"@ | Set-Content "C:\Jenkins\jenkins-service.xml" -Encoding UTF8
+```
+
+Install and start the service:
+
+```powershell
+# Run as Administrator
+cd C:\Jenkins
+.\jenkins-service.exe install
+.\jenkins-service.exe start
+
+# Verify the service is running
+Get-Service -Name Jenkins | Select-Object Name, Status
+# Expected: Jenkins  Running
+```
+
+#### Step 4 — Verify Jenkins is running
+
+```powershell
+# Check the service
+Get-Service -Name Jenkins
+
+# Check port 8080 is listening
+Test-NetConnection -ComputerName localhost -Port 8080
+# Expected: TcpTestSucceeded : True
+```
+
+Open `http://localhost:8080` — the Jenkins dashboard should load.
+
+#### Useful service management commands
+
+```powershell
+# Stop Jenkins
+.\jenkins-service.exe stop
+
+# Restart Jenkins
+.\jenkins-service.exe restart
+
+# Uninstall service (keeps files)
+.\jenkins-service.exe uninstall
+
+# View Jenkins logs
+Get-Content "C:\Jenkins\logs\jenkins.out.log" -Tail 50
+```
+
+---
+
+### 3.3 Initial Setup Wizard
 
 1. Open a browser and navigate to `http://localhost:8080`.
-2. Enter the initial admin password from `C:\Program Files\Jenkins\secrets\initialAdminPassword`.
+2. Enter the initial admin password from `C:\Jenkins\home\secrets\initialAdminPassword`:
+   ```powershell
+   Get-Content "C:\Jenkins\home\secrets\initialAdminPassword"
+   ```
 3. Click **Install suggested plugins**.
 4. Additionally install these plugins via **Manage Jenkins → Plugin Manager → Available**:
    - **Git plugin** — SCM integration
@@ -114,7 +244,7 @@ Run the installer. Accept the defaults:
    - **Blue Ocean** (recommended) — visual pipeline and test result view
 5. Create an admin user when prompted.
 
-### 3.3 Configure the Jenkins Agent on the SAS Windows Machine
+### 3.4 Configure the Jenkins Agent on the SAS Windows Machine
 
 The pipeline must run on the Windows machine that has SAS 9.4 installed.
 
@@ -123,12 +253,12 @@ The pipeline must run on the Windows machine that has SAS 9.4 installed.
    - **Node name:** `sasbap-sas94`
    - **Type:** Permanent Agent
 3. Configure the node:
-   - **Remote root directory:** `d:\workshop`
+   - **Remote root directory:** `D:\Workshop\sas_qmm_etl_bi_testing`
    - **Labels:** `sasbap-sas94`
    - **Launch method:** Launch agent via Java Web Start (or SSH if the network allows it)
 4. Save and connect the agent. The agent status should show **Connected** under **Manage Jenkins → Nodes**.
 
-### 3.4 Verify Jenkins
+### 3.5 Verify Jenkins
 
 Browse to `http://localhost:8080`. The Jenkins dashboard should load with no errors.
 
@@ -171,7 +301,7 @@ Triggering the Jenkins pipeline automatically on every GitLab push:
 
 ## Section 5 — Install SASUnit
 
-SASUnit is an open-source SAS 9 unit testing framework licensed under the GNU GPL.  
+SASUnit is an open-source SAS 9 unit testing framework licensed under the GNU GPL.
 GitHub: https://github.com/HMS-Analytical-Software/SASUnit
 
 ### 5.1 Download
@@ -246,7 +376,7 @@ If SASUnit is correctly installed the `%initSASUnit` macro resolves without an `
 ### 6.1 Enable the Git Plug-in
 
 1. In DI Studio, open **Tools → Options → Source Control → Git**.
-2. Set **Local repository path:** `d:\workshop\sas-di-jobs`
+2. Set **Local repository path:** `D:\Workshop\sas_qmm_etl_bi_testing\sas-di-jobs`
 3. Set **Git user name** and **email** — these must match your GitLab account.
 4. Set the **Remote URL** to your GitLab project URL.
 
@@ -268,8 +398,8 @@ Run every check in order. All expected outputs must match before proceeding to w
 | # | Check | Command / Action | Expected Output |
 |---|---|---|---|
 | 1 | Git installed | `git --version` | `git version 2.x.x` |
-| 2 | Repo cloned | `dir d:\workshop\demos` | Lists Demo_01 through Demo_10 |
-| 3 | Java installed | `java -version` | `openjdk version "17..."` |
+| 2 | Repo cloned | `dir D:\Workshop\sas_qmm_etl_bi_testing\demos` | Lists Demo_01 through Demo_10 |
+| 3 | Java installed | `java -version` | `openjdk version "21..."` (or `"25..."`) |
 | 4 | Jenkins running | Browser: `http://localhost:8080` | Jenkins dashboard loads |
 | 5 | Jenkins agent connected | Manage Jenkins → Nodes → `sasbap-sas94` | Status: Connected |
 | 6 | SAS batch works | Run the command below | Log file created, no ERROR |
@@ -281,8 +411,8 @@ Run every check in order. All expected outputs must match before proceeding to w
 
 ```powershell
 "D:\Program Files\SASHome\SASFoundation\9.4\sas.exe" `
-  -sysin  "d:\workshop\demos\Demo_01_Unit_Test_DI_Studio_Job.sas" `
-  -log    "d:\workshop\logs\verify_check6.log" `
+  -sysin  "D:\Workshop\sas_qmm_etl_bi_testing\demos\Demo_01_Unit_Test_DI_Studio_Job.sas" `
+  -log    "D:\Workshop\sas_qmm_etl_bi_testing\logs\verify_check6.log" `
   -config "d:\SAS\Config\Lev1\SASApp\sasv9.cfg" `
   -nosplash `
   -nologo
@@ -291,7 +421,7 @@ Run every check in order. All expected outputs must match before proceeding to w
 After it completes, check the log:
 
 ```powershell
-Select-String -Path "d:\workshop\logs\verify_check6.log" -Pattern "^ERROR:"
+Select-String -Path "D:\Workshop\sas_qmm_etl_bi_testing\logs\verify_check6.log" -Pattern "^ERROR:"
 # Expected: no matches returned
 ```
 
@@ -300,7 +430,7 @@ Select-String -Path "d:\workshop\logs\verify_check6.log" -Pattern "^ERROR:"
 ## Section 8 — Directory Structure Reference
 
 ```
-d:\workshop\                          # Git clone root / Jenkins agent workspace
+D:\Workshop\sas_qmm_etl_bi_testing\                          # Git clone root / Jenkins agent workspace
   slides\
     Module_01_*.md                    # Slide decks for each module (Markdown)
     ...
@@ -348,11 +478,12 @@ d:\workshop\                          # Git clone root / Jenkins agent workspace
 | Symptom | Cause | Fix |
 |---|---|---|
 | Jenkins can't connect to SAS agent | Agent service not running or firewall blocking the JNLP port (50000) | Start the Jenkins agent service on the SAS machine; open port 50000 in Windows Firewall |
+| Jenkins initial admin password not found | WAR install uses a different home path than MSI | Password is at `C:\Jenkins\home\secrets\initialAdminPassword` — run `Get-Content "C:\Jenkins\home\secrets\initialAdminPassword"` |
 | SAS batch exits with error but no `ERROR:` in log | SAS wrote to a different log path, or the log was truncated | Check that the `-log` path is writable; run with `-fullstimer` and inspect the last lines of the log |
 | SASUnit macros not found (`%initSASUnit` unresolved) | `d:\SASUnit\sas` not on the autocall path | Add `options sasautos=('d:\SASUnit\sas' sasautos);` before calling SASUnit macros |
 | DI Studio Git menu missing (Linux/AWS) | Git plug-in GUI is Windows-only | Use the command-line Git workflow on the SAS server instead; the plug-in is not available on Linux or AWS SAS environments |
 | Jenkins pipeline can't find `sas.exe` | `SAS_EXE` environment variable path is wrong or SAS is installed in a different location | Verify `D:\Program Files\SASHome\SASFoundation\9.4\sas.exe` exists; update the `SAS_EXE` value in the Jenkinsfile `environment` block |
-| JUnit XML not generated | Demo_09 `%assert` macro did not run, or the `test-results\` directory does not exist | Create `d:\workshop\test-results\` before running; confirm Demo_09 completed without `ERROR:` lines |
+| JUnit XML not generated | Demo_09 `%assert` macro did not run, or the `test-results\` directory does not exist | Create `D:\Workshop\sas_qmm_etl_bi_testing\test-results\` before running; confirm Demo_09 completed without `ERROR:` lines |
 | GitLab webhook not triggering Jenkins | Secret token mismatch, Jenkins URL unreachable from GitLab, or webhook not saved | Re-enter the secret token in both GitLab and Jenkins; test the webhook from GitLab Settings → Integrations → Test |
 | SAS metadata connection refused (port 8561) | Metadata server not running or firewall blocking port 8561 | Start the SAS Metadata Server service on `sasbap.demo.sas.com`; confirm port 8561 is open: `Test-NetConnection sasbap.demo.sas.com -Port 8561` |
 
@@ -366,9 +497,12 @@ d:\workshop\                          # Git clone root / Jenkins agent workspace
 | SAS config file | `d:\SAS\Config\Lev1\SASApp\sasv9.cfg` |
 | SAS Application Server | `SASApp` |
 | Metadata server | `sasbap.demo.sas.com:8561` |
-| Workshop clone path | `d:\workshop` |
+| Workshop clone path | `D:\Workshop\sas_qmm_etl_bi_testing` |
 | SASUnit install path | `d:\SASUnit` |
 | Jenkins URL | `http://localhost:8080` |
+| Jenkins home | `C:\Jenkins\home` |
+| Jenkins WAR | `C:\Jenkins\jenkins.war` |
+| Jenkins service wrapper | `C:\Jenkins\jenkins-service.exe` |
 | Jenkins agent name | `sasbap-sas94` |
 
 ---

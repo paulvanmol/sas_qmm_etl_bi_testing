@@ -1,4 +1,4 @@
-# Module 10 – DevOps, CI/CD Pipeline & Test Automation
+﻿# Module 10 – DevOps, CI/CD Pipeline & Test Automation
 ## TMAP Quality for DevOps Teams · SAS 9.4 DevOps Applied Practice
 
 **Duration:** 60 minutes | **Format:** Lecture + Demo
@@ -290,7 +290,7 @@ DI Studio  ──►  GitLab  ──►  Jenkins  ──►  SAS Batch
 **Configuration steps:**
 
 1. In DI Studio, open **Tools → Plug-in Manager** and enable the Git plug-in.
-2. Set the local Git repository path (e.g. `d:\workshop\di_jobs`).
+2. Set the local Git repository path (e.g. `D:\Workshop\sas_qmm_etl_bi_testing\di_jobs`).
 3. Configure the remote URL:
    `http://gitlab.demo.sas.com/sas-workshop/qmm-testing.git`
 4. Set credentials (username and personal access token).
@@ -364,7 +364,7 @@ Checkout  ►  Syntax Check  ►  Unit Tests  ►  Integration Tests
 
 | Stage | What Happens | Failure Action |
 |---|---|---|
-| **1 — Checkout** | `git clone`/pull to `d:\workshop` | Abort pipeline |
+| **1 — Checkout** | `git clone`/pull to `D:\Workshop\sas_qmm_etl_bi_testing` | Abort pipeline |
 | **2 — SAS Syntax Check** | Run each `.sas` with `-syntaxcheck`; scan log for ERROR | Fail build |
 | **3 — Unit Tests** | Run `tests\unit\run_all_unit_tests.sas`; parse log; generate JUnit XML | Fail build |
 | **4 — Integration Tests** | Run `tests\integration\run_all_integration_tests.sas`; same log parsing | Fail build |
@@ -385,15 +385,15 @@ Checkout  ►  Syntax Check  ►  Unit Tests  ►  Integration Tests
 
 ```bat
 "D:\Program Files\SASHome\SASFoundation\9.4\sas.exe" ^
-  -sysin d:\workshop\tests\unit\run_all_unit_tests.sas ^
-  -log  d:\workshop\logs\unit_tests.log ^
+  -sysin D:\Workshop\sas_qmm_etl_bi_testing\tests\unit\run_all_unit_tests.sas ^
+  -log  D:\Workshop\sas_qmm_etl_bi_testing\logs\unit_tests.log ^
   -config d:\SAS\Config\Lev1\SASApp\sasv9.cfg
 ```
 
 **PowerShell log parsing (Jenkins post-step):**
 
 ```powershell
-$logFile = "d:\workshop\logs\unit_tests.log"
+$logFile = "D:\Workshop\sas_qmm_etl_bi_testing\logs\unit_tests.log"
 $errors = Select-String -Path $logFile -Pattern 'ERROR:|TEST .* FAIL'
 if ($errors.Count -gt 0) { exit 1 }
 ```
