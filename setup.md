@@ -108,7 +108,7 @@ Download the Windows LTS installer from https://www.jenkins.io/download/ (choose
 
 Run the installer. Accept the defaults:
 - Install as a Windows service
-- Default port: **8080**
+- Default port: **8085**
 - Use the Java installation detected automatically (JDK 21 or 25 from Section 2)
 
 Skip to Section 3.3 if the MSI installs successfully.
@@ -238,6 +238,7 @@ Get-Content "D:\Jenkins\logs\jenkins.out.log" -Tail 50
    - **JUnit plugin** — publishes JUnit XML test results in the build dashboard
    - **Blue Ocean** (recommended) — visual pipeline and test result view
 5. Create an admin user when prompted.
+   - **User**: Ahmed, **Password**:Student1
 
 ### 3.4 Configure the Jenkins Agent on the SAS Windows Machine
 
