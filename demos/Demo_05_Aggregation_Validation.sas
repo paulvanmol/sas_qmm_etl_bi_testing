@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    DEMO 05 – Aggregation Validation for VA Reports
    Module 4: Data Validation for VA
    Workshop: SAS QMM ETL & BI Testing Workshop
@@ -15,6 +15,7 @@
      3. Compare output values to what VA displays
      4. Note the HyperLogLog COUNTD approximation demo
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
 /* ---------------------------------------------------------- */
 /* SETUP — Load SASHELP.RETAIL as the LASR proxy              */
@@ -201,3 +202,4 @@ title;
    4. Enter actual VA values in AGGREGATION_VALIDATION table
    5. Any discrepancy triggers a defect investigation
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */

@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    DEMO 06 – Performance Testing with Large Datasets
    Module 8: Performance Testing
    Workshop: SAS QMM ETL & BI Testing Workshop
@@ -15,6 +15,7 @@
      This script may take 3-5 minutes to run with 10M rows.
      For classroom demo reduce to 1M rows (&target_rows=1000000).
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
 options fullstimer msglevel=i;
 
@@ -223,3 +224,4 @@ quit;
      Sort/partition alignment is the biggest performance lever.
      In LASR, partition by the most-filtered column (usually date/year).
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */

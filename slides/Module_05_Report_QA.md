@@ -1,4 +1,6 @@
-# Module 5 – Report QA
+﻿# Module 5 – Report QA
+
+> 📦 **Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 ## Visual Validation · Charts · KPIs · Maps · Display Rules
 
 **Duration:** 45 minutes | **Format:** Lecture + Demo  

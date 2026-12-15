@@ -1,4 +1,6 @@
-# Module 9 – Security Testing
+﻿# Module 9 – Security Testing
+
+> 📦 **Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 ## Row-Level Security · Role-Based Visibility · Sensitive Data Leakage
 
 **Duration:** 30 minutes | **Format:** Lecture + Demo  

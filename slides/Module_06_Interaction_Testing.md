@@ -1,4 +1,6 @@
-# Module 6 – Interaction Testing
+﻿# Module 6 – Interaction Testing
+
+> 📦 **Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 ## Prompts · Filters · Drill-Down · Navigation · Parameter-Driven Reports
 
 **Duration:** 45 minutes | **Format:** Lecture + Hands-on Lab  

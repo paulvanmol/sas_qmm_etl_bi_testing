@@ -1,4 +1,6 @@
-# Module 8 – Performance Testing
+﻿# Module 8 – Performance Testing
+
+> 📦 **Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 ## Large Datasets · Filter Responsiveness · Caching Behaviour
 
 **Duration:** 30 minutes | **Format:** Lecture + Discussion  

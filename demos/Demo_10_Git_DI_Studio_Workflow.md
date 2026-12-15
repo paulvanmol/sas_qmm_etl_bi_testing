@@ -1,4 +1,6 @@
 ﻿# Demo 10 — DI Studio Git Plug-in & Jenkins CI Workflow
+
+> 📦 **Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 ## Connecting SAS DI Studio 4.x to GitLab and Jenkins
 
 **SAS 9.4 | DI Studio 4.x | GitLab | Jenkins**

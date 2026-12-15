@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    DEMO 02 – Reconciliation Framework
    Module 2: ETL Testing — Data Validation / Reconciliation
    Workshop: SAS QMM ETL & BI Testing Workshop
@@ -15,6 +15,7 @@
      3. Call the macro for each metric to validate
      4. Review WORK.RECON_AUDIT_LOG
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
 /* ---------------------------------------------------------- */
 /* SETUP — Simulate source and target tables                  */
@@ -191,3 +192,4 @@ quit;
    If 0.5% is acceptable, increase tolerance and document
    the decision in QMM-TS-001 Test Strategy.
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */

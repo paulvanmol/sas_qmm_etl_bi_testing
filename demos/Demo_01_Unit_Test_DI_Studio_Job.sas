@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    DEMO 01 – Unit Test: DI Studio Join Transformation
    Module 2: ETL Testing
    Workshop: SAS QMM ETL & BI Testing Workshop
@@ -14,6 +14,7 @@
      2. Review the TEST_RESULTS dataset at the end
      3. Each check prints PASS or FAIL with details
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
 options fullstimer msglevel=i;
 
@@ -190,3 +191,4 @@ title;
      UT06: PASS  (Make+Model is unique in SASHELP.CARS)
      UT07: Review count — some Makes may not be in the lookup
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */

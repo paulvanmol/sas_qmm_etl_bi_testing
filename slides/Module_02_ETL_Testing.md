@@ -1,4 +1,6 @@
-# Module 2 – ETL Testing
+﻿# Module 2 – ETL Testing
+
+> 📦 **Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 ## SAS DI Studio 9.4 — Design, Build, and Validate ETL Jobs
 
 **Duration:** 45 minutes | **Format:** Lecture + Live Demo  

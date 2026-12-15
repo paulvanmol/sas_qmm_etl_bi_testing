@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    DEMO 07 – Security Testing: Row-Level Security (RLS)
    Module 9: Security Testing
    Workshop: SAS QMM ETL & BI Testing Workshop
@@ -18,6 +18,7 @@
      For the live demo: run sections in separate EG sessions
      logged in as different test users.
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
 /* ---------------------------------------------------------- */
 /* SETUP — Create the base data with regional segmentation    */
@@ -227,3 +228,4 @@ title;
    4. Log into SAS EG as user_exec
       → All 5 regions visible
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */

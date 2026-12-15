@@ -1,4 +1,6 @@
-# Module 3 – BI Testing Architecture
+﻿# Module 3 – BI Testing Architecture
+
+> 📦 **Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 ## Data Pipeline → LASR/CAS → Visual Analytics Reports
 
 **Duration:** 45 minutes | **Format:** Lecture + Demo  

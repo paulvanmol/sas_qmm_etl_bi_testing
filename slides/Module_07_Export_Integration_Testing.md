@@ -1,4 +1,6 @@
-# Module 7 – Export & Integration Testing
+﻿# Module 7 – Export & Integration Testing
+
+> 📦 **Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 ## PDF · Excel Output · Embedded Reports · APIs
 
 **Duration:** 45 minutes | **Format:** Lecture + Demo  

@@ -1,4 +1,6 @@
 ﻿# SAS QMM Testing Workshop — Lab Exercise Guide
+
+> 📦 **Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 ## Hands-on Exercises for All Modules
 
 ---

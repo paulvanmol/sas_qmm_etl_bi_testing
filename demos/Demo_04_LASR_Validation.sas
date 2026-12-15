@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    DEMO 04 – LASR / CAS Validation vs DW Source
    Module 3 & 4: BI Testing Architecture + Data Validation
    Workshop: SAS QMM ETL & BI Testing Workshop
@@ -15,6 +15,7 @@
      The demo uses WORK as a proxy for LASR when LASR is
      not available in the classroom environment.
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
 /* ---------------------------------------------------------- */
 /* SETUP — Simulate DW table and LASR table                   */
@@ -207,3 +208,4 @@ title;
    ACTION: Investigate LASR load job. Re-run the LASR load.
            Verify LASR row count = DW row count before VA goes live.
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */

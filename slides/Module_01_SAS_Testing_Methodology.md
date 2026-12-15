@@ -1,4 +1,6 @@
-# Module 1 – SAS Testing Methodology
+﻿# Module 1 – SAS Testing Methodology
+
+> 📦 **Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 ## SAS QMM · TOGAF · TMAP Applied to Dashboard Development
 
 **Duration:** 45 minutes | **Format:** Lecture + Discussion  

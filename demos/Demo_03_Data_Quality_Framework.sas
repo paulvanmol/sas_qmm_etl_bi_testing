@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    DEMO 03 – Data Quality Framework
    Module 2: ETL Testing — Data Quality Framework & Monitoring
    Workshop: SAS QMM ETL & BI Testing Workshop
@@ -15,6 +15,7 @@
      2. Run each %dq_* macro
      3. Review WORK.DQ_AUDIT_LOG and WORK.DQ_EXCEPTIONS
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
 options fullstimer;
 

@@ -29,16 +29,19 @@
      test-result view that maps directly to SASUnit's output.
 
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
 /* ============================================================
    Demo 09 — SAS Unit Test Harness
    %assert macro framework with JUnit XML output
    SAS 9.4 | QMM Workshop Module 10
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
 /* ============================================================
    1. Macro definitions
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
 %macro assert_init(suite_name=SAS_Unit_Tests, output_dir=D:\Workshop\sas_qmm_etl_bi_testing\test-results\unit);
 
@@ -186,6 +189,7 @@
 /* ============================================================
    2. Run test suite
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
 %assert_init(suite_name=SASHELP_CARS_Tests, output_dir=D:\Workshop\sas_qmm_etl_bi_testing\test-results\unit);
 
@@ -341,3 +345,4 @@ quit;
                            required in the test program itself.
 
    ============================================================ */
+/* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */

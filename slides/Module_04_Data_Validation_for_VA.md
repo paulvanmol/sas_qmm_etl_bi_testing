@@ -1,4 +1,6 @@
-# Module 4 – Data Validation for Visual Analytics
+﻿# Module 4 – Data Validation for Visual Analytics
+
+> 📦 **Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 ## LASR/CAS vs Source Validation · Aggregation Checks
 
 **Duration:** 45 minutes | **Format:** Lecture + Hands-on Lab  
