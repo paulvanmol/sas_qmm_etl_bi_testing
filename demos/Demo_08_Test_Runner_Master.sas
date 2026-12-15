@@ -3,6 +3,7 @@
    All Modules: Automated Test Execution Framework
    Workshop: SAS QMM ETL & BI Testing Workshop
    Platform: SAS 9.4
+   Workshop GitHub repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing
    ============================================================
    PURPOSE:
      Master test runner that orchestrates all workshop demo

@@ -1,0 +1,546 @@
+// =============================================================================
+// SOURCE: SAS Communities blog series — SAS 9.4 CI/CD with Jenkins and GitLab
+// Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing
+//
+// Confirmed sas.exe flag set (Windows batch execution):
+//   -sysin <script.sas>  Path to the SAS program
+//   -log   <script.log>  Path for the SAS execution log
+//   -nosplash            Suppresses the SAS startup splash window
+//   -nologo              Suppresses the SAS logo at startup
+//   -icon                Minimises the SAS window on the Windows agent
+//
+// Blue Ocean Jenkins plugin is recommended for visualising pipeline and
+// test results — install via Manage Jenkins > Plugin Manager.
+//
+// GitLab webhook setup: configure a Push Events + Merge Request Events
+// webhook in GitLab Settings > Webhooks pointing to:
+//   http://<jenkins-server>:8080/project/<job-name>
+// Generate and match the secret token in the Jenkins GitLab Plugin.
+//
+// ${env.WORKSPACE}: Jenkins built-in variable that resolves to the
+// agent's working directory for the current build.  Use it to reference
+// files checked out by the pipeline without hard-coding absolute paths.
+// =============================================================================
+
+// =============================================================================
+// Jenkinsfile_SAS9_CI_Pipeline
+// Production-ready Declarative Jenkins Pipeline for SAS 9.4
+// QMM ETL BI Testing Workshop
+// =============================================================================
+//
+// HELPER FUNCTION REFERENCE — Invoke-SASBatch
+// (Shared Groovy libraries require a separate Jenkins library setup.
+//  The equivalent logic is therefore inlined in each stage's powershell step
+//  for production safety. The canonical definition is documented here.)
+//
+// function Invoke-SASBatch {
+//     param(
+//         [string]$SasExe,
+//         [string]$Sysin,
+//         [string]$Log,
+//         [string]$Config,
+//         [string[]]$ExtraFlags = @('-noovp', '-nosplash')
+//     )
+//     $args = @("-sysin `"$Sysin`"", "-log `"$Log`"", "-config `"$Config`"") + $ExtraFlags
+//     $proc = Start-Process -FilePath $SasExe -ArgumentList $args -Wait -PassThru -NoNewWindow
+//     return $proc.ExitCode
+// }
+//
+// =============================================================================
+
+pipeline {
+
+    // Run on the Jenkins node where SAS 9.4 is installed.
+    // The label value must match the node name configured in
+    // Jenkins > Manage Nodes for the Windows machine that has
+    // SAS 9.4 installed and licensed.
+    agent any
+
+    // ---------------------------------------------------------------------------
+    // Pipeline parameters — allows overriding the Git repo URL at build time
+    // ---------------------------------------------------------------------------
+    parameters {
+        string(
+            name: 'GIT_REPO_URL',
+            defaultValue: 'http://gitlab.demo.sas.com/sas-workshop/qmm-testing.git',
+            description: 'Git repository URL to clone/pull for this pipeline run'
+        )
+    }
+
+    // ---------------------------------------------------------------------------
+    // Environment — single source of truth for all paths and connection details
+    // ---------------------------------------------------------------------------
+    environment {
+        SAS_EXE       = 'D:\\Program Files\\SASHome\\SASFoundation\\9.4\\sas.exe'
+        SAS_CFG       = 'd:\\SAS\\Config\\Lev1\\SASApp\\sasv9.cfg'
+        SAS_META_HOST = 'sasbap.demo.sas.com'
+        SAS_META_PORT = '8561'
+        WORKSPACE_DIR = 'd:\\workshop'
+    }
+
+    // ---------------------------------------------------------------------------
+    // Pipeline-level options
+    // ---------------------------------------------------------------------------
+    options {
+        timestamps()
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+
+    // =========================================================================
+    // STAGES
+    // =========================================================================
+    stages {
+
+        // -----------------------------------------------------------------------
+        // Stage 1 — Checkout
+        // Clone the repository on first run; pull updates on subsequent runs.
+        // -----------------------------------------------------------------------
+        stage('Checkout') {
+            steps {
+                // Determine whether the target directory already contains a git
+                // repository.  If it does, run 'git pull'; otherwise clone fresh.
+                powershell """
+                    \$repoUrl  = '${params.GIT_REPO_URL}'
+                    \$target   = '${env.WORKSPACE_DIR}'
+                    \$gitDir   = Join-Path \$target '.git'
+
+                    if (Test-Path \$gitDir) {
+                        # Repository already exists — update to the latest commit
+                        Write-Host "Pulling latest changes into \$target ..."
+                        Push-Location \$target
+                        git pull --ff-only 2>&1 | Write-Host
+                        if (\$LASTEXITCODE -ne 0) {
+                            throw "git pull failed with exit code \$LASTEXITCODE"
+                        }
+                        Pop-Location
+                    } else {
+                        # First run — perform a full clone
+                        Write-Host "Cloning \$repoUrl into \$target ..."
+                        New-Item -ItemType Directory -Force -Path \$target | Out-Null
+                        git clone \$repoUrl \$target 2>&1 | Write-Host
+                        if (\$LASTEXITCODE -ne 0) {
+                            throw "git clone failed with exit code \$LASTEXITCODE"
+                        }
+                    }
+                    Write-Host "Checkout complete."
+                """
+            }
+        }
+
+        // -----------------------------------------------------------------------
+        // Stage 2 — SAS Syntax Check
+        // Discover every .sas file under d:\workshop\src and run SAS in
+        // -syntaxcheck mode.  Fail if any log contains 'ERROR:'.
+        // -----------------------------------------------------------------------
+        stage('SAS Syntax Check') {
+            steps {
+                // Create the log output directory if it does not yet exist
+                powershell """
+                    \$logDir = '${env.WORKSPACE_DIR}\\logs\\syntaxcheck'
+                    New-Item -ItemType Directory -Force -Path \$logDir | Out-Null
+                    Write-Host "Syntax-check log directory: \$logDir"
+                """
+
+                // Discover .sas files and run a syntax check for each one.
+                // SAS is invoked via bat because sas.exe is a Windows native
+                // executable that behaves better when launched through cmd.exe.
+                powershell """
+                    \$sasExe  = '${env.SAS_EXE}'
+                    \$sasCfg  = '${env.SAS_CFG}'
+                    \$srcDir  = '${env.WORKSPACE_DIR}\\src'
+                    \$logDir  = '${env.WORKSPACE_DIR}\\logs\\syntaxcheck'
+
+                    # Collect all SAS source files recursively
+                    \$sasFiles = Get-ChildItem -Path \$srcDir -Recurse -Filter '*.sas' -ErrorAction SilentlyContinue
+                    if (-not \$sasFiles) {
+                        Write-Host "No .sas files found under \$srcDir — skipping syntax check."
+                        exit 0
+                    }
+
+                    Write-Host "Found \$(\$sasFiles.Count) SAS file(s) to check."
+
+                    foreach (\$file in \$sasFiles) {
+                        \$logFile = Join-Path \$logDir ("\$(\$file.BaseName).syntaxcheck.log")
+                        Write-Host "Syntax-checking: \$(\$file.FullName)"
+
+                        # Inline Invoke-SASBatch: build the argument string and launch via cmd
+                        \$argStr = "-syntaxcheck -sysin `"\$(\$file.FullName)`" -log `"\$logFile`" -config `"\$sasCfg`" -noovp -nosplash"
+                        \$proc   = Start-Process -FilePath \$sasExe -ArgumentList \$argStr -Wait -PassThru -NoNewWindow
+                        Write-Host "  Exit code: \$(\$proc.ExitCode)"
+                    }
+
+                    # Parse every generated log for ERROR: lines
+                    Write-Host "Scanning syntax-check logs for errors..."
+                    \$errorHits = Get-ChildItem -Path \$logDir -Filter '*.syntaxcheck.log' |
+                        Select-String -Pattern 'ERROR:' -SimpleMatch
+
+                    if (\$errorHits) {
+                        Write-Host "ERROR: Syntax errors detected in the following logs:"
+                        \$errorHits | ForEach-Object { Write-Host "  \$(\$_.Filename) line \$(\$_.LineNumber): \$(\$_.Line.Trim())" }
+                        throw "SAS syntax check failed — see log details above."
+                    }
+
+                    Write-Host "Syntax check passed — no errors found."
+                """
+            }
+        }
+
+        // -----------------------------------------------------------------------
+        // Stage 3 — Unit Tests
+        // Run the SAS unit-test driver program.  The SAS %assert macro writes
+        // JUnit XML to d:\workshop\test-results\unit\; we only read that output.
+        // -----------------------------------------------------------------------
+        stage('Unit Tests') {
+            steps {
+                // Ensure log and result directories exist before SAS writes to them
+                powershell """
+                    New-Item -ItemType Directory -Force -Path '${env.WORKSPACE_DIR}\\logs'              | Out-Null
+                    New-Item -ItemType Directory -Force -Path '${env.WORKSPACE_DIR}\\test-results\\unit' | Out-Null
+                """
+
+                // Execute the SAS unit-test driver via bat (native Windows process)
+                bat """
+                    "${env.SAS_EXE}" ^
+                        -sysin "${env.WORKSPACE_DIR}\\tests\\unit\\run_all_unit_tests.sas" ^
+                        -log   "${env.WORKSPACE_DIR}\\logs\\unit_tests.log" ^
+                        -config "${env.SAS_CFG}" ^
+                        -noovp -nosplash -nologo -icon
+                """
+
+                // Parse the SAS log for ERROR: lines and test-failure markers
+                powershell """
+                    \$logFile = '${env.WORKSPACE_DIR}\\logs\\unit_tests.log'
+
+                    if (-not (Test-Path \$logFile)) {
+                        throw "Unit test log not found: \$logFile"
+                    }
+
+                    # Check for SAS ERROR: entries
+                    \$errors = Select-String -Path \$logFile -Pattern 'ERROR:' -SimpleMatch
+                    # Check for test-failure markers written by %assert / test harness
+                    \$failures = Select-String -Path \$logFile -Pattern 'TEST .* FAIL'
+
+                    if (\$errors) {
+                        Write-Host "ERROR lines found in unit test log:"
+                        \$errors | ForEach-Object { Write-Host "  Line \$(\$_.LineNumber): \$(\$_.Line.Trim())" }
+                    }
+                    if (\$failures) {
+                        Write-Host "TEST FAILURE lines found in unit test log:"
+                        \$failures | ForEach-Object { Write-Host "  Line \$(\$_.LineNumber): \$(\$_.Line.Trim())" }
+                    }
+                    if (\$errors -or \$failures) {
+                        throw "Unit tests failed — review \$logFile for details."
+                    }
+
+                    Write-Host "Unit test log parsed successfully — no errors or failures."
+                """
+
+                // Publish the JUnit XML that the SAS %assert macro already wrote.
+                // allowEmptyResults guards against a first run before any XML exists.
+                junit testResults: 'd:/workshop/test-results/unit/*.xml', allowEmptyResults: true
+            }
+        }
+
+        // -----------------------------------------------------------------------
+        // Stage 4 — Integration Tests
+        // Same pattern as Stage 3; different program, log, and result paths.
+        // -----------------------------------------------------------------------
+        stage('Integration Tests') {
+            steps {
+                // Ensure directories exist
+                powershell """
+                    New-Item -ItemType Directory -Force -Path '${env.WORKSPACE_DIR}\\logs'                     | Out-Null
+                    New-Item -ItemType Directory -Force -Path '${env.WORKSPACE_DIR}\\test-results\\integration' | Out-Null
+                """
+
+                // Execute the SAS integration-test driver
+                bat """
+                    "${env.SAS_EXE}" ^
+                        -sysin "${env.WORKSPACE_DIR}\\tests\\integration\\run_all_integration_tests.sas" ^
+                        -log   "${env.WORKSPACE_DIR}\\logs\\integration_tests.log" ^
+                        -config "${env.SAS_CFG}" ^
+                        -noovp -nosplash -nologo -icon
+                """
+
+                // Parse the integration test log
+                powershell """
+                    \$logFile = '${env.WORKSPACE_DIR}\\logs\\integration_tests.log'
+
+                    if (-not (Test-Path \$logFile)) {
+                        throw "Integration test log not found: \$logFile"
+                    }
+
+                    \$errors   = Select-String -Path \$logFile -Pattern 'ERROR:' -SimpleMatch
+                    \$failures = Select-String -Path \$logFile -Pattern 'TEST .* FAIL'
+
+                    if (\$errors) {
+                        Write-Host "ERROR lines found in integration test log:"
+                        \$errors | ForEach-Object { Write-Host "  Line \$(\$_.LineNumber): \$(\$_.Line.Trim())" }
+                    }
+                    if (\$failures) {
+                        Write-Host "TEST FAILURE lines found in integration test log:"
+                        \$failures | ForEach-Object { Write-Host "  Line \$(\$_.LineNumber): \$(\$_.Line.Trim())" }
+                    }
+                    if (\$errors -or \$failures) {
+                        throw "Integration tests failed — review \$logFile for details."
+                    }
+
+                    Write-Host "Integration test log parsed successfully — no errors or failures."
+                """
+
+                // Publish JUnit XML written by the SAS test harness
+                junit testResults: 'd:/workshop/test-results/integration/*.xml', allowEmptyResults: true
+            }
+        }
+
+        // -----------------------------------------------------------------------
+        // Stage 5 — DQ Checks
+        // Run data-quality SAS program; parse the CSV audit log it produces.
+        // -----------------------------------------------------------------------
+        stage('DQ Checks') {
+            steps {
+                // Ensure directories exist
+                powershell """
+                    New-Item -ItemType Directory -Force -Path '${env.WORKSPACE_DIR}\\logs'              | Out-Null
+                    New-Item -ItemType Directory -Force -Path '${env.WORKSPACE_DIR}\\test-results\\dq'  | Out-Null
+                """
+
+                // Execute the DQ check SAS program
+                bat """
+                    "${env.SAS_EXE}" ^
+                        -sysin "${env.WORKSPACE_DIR}\\tests\\dq\\run_dq_checks.sas" ^
+                        -log   "${env.WORKSPACE_DIR}\\logs\\dq_checks.log" ^
+                        -config "${env.SAS_CFG}" ^
+                        -noovp -nosplash -nologo -icon
+                """
+
+                // Parse SAS log for unexpected runtime errors
+                powershell """
+                    \$logFile = '${env.WORKSPACE_DIR}\\logs\\dq_checks.log'
+                    if (-not (Test-Path \$logFile)) {
+                        throw "DQ check log not found: \$logFile"
+                    }
+                    \$errors = Select-String -Path \$logFile -Pattern 'ERROR:' -SimpleMatch
+                    if (\$errors) {
+                        Write-Host "ERROR lines found in DQ check log:"
+                        \$errors | ForEach-Object { Write-Host "  Line \$(\$_.LineNumber): \$(\$_.Line.Trim())" }
+                        throw "DQ check SAS program encountered errors."
+                    }
+                    Write-Host "DQ check log clean."
+                """
+
+                // Parse the CSV audit file written by the SAS DQ program.
+                // Assumes first row is a header; looks for a 'status' column = FAIL.
+                powershell """
+                    \$csvFile = '${env.WORKSPACE_DIR}\\test-results\\dq\\dq_audit_log.csv'
+
+                    if (-not (Test-Path \$csvFile)) {
+                        Write-Host "WARNING: DQ audit CSV not found at \$csvFile — skipping CSV check."
+                        exit 0
+                    }
+
+                    # Import CSV and test each row's status column
+                    \$rows     = Import-Csv -Path \$csvFile
+                    \$failRows = \$rows | Where-Object { \$_.status -eq 'FAIL' }
+
+                    if (\$failRows) {
+                        Write-Host "DQ FAIL rows detected:"
+                        \$failRows | ForEach-Object { Write-Host "  \$(\$_ | ConvertTo-Json -Compress)" }
+                        throw "DQ checks failed — \$(\$failRows.Count) FAIL row(s) found in \$csvFile"
+                    }
+
+                    Write-Host "DQ audit CSV checked — no FAIL rows found."
+                """
+            }
+        }
+
+        // -----------------------------------------------------------------------
+        // Stage 6 — Reconciliation
+        // Same CSV-audit pattern as Stage 5; different SAS program and paths.
+        // -----------------------------------------------------------------------
+        stage('Reconciliation') {
+            steps {
+                // Ensure directories exist
+                powershell """
+                    New-Item -ItemType Directory -Force -Path '${env.WORKSPACE_DIR}\\logs'               | Out-Null
+                    New-Item -ItemType Directory -Force -Path '${env.WORKSPACE_DIR}\\test-results\\recon' | Out-Null
+                """
+
+                // Execute the reconciliation SAS program
+                bat """
+                    "${env.SAS_EXE}" ^
+                        -sysin "${env.WORKSPACE_DIR}\\tests\\recon\\run_reconciliation.sas" ^
+                        -log   "${env.WORKSPACE_DIR}\\logs\\reconciliation.log" ^
+                        -config "${env.SAS_CFG}" ^
+                        -noovp -nosplash -nologo -icon
+                """
+
+                // Parse SAS log for runtime errors
+                powershell """
+                    \$logFile = '${env.WORKSPACE_DIR}\\logs\\reconciliation.log'
+                    if (-not (Test-Path \$logFile)) {
+                        throw "Reconciliation log not found: \$logFile"
+                    }
+                    \$errors = Select-String -Path \$logFile -Pattern 'ERROR:' -SimpleMatch
+                    if (\$errors) {
+                        Write-Host "ERROR lines found in reconciliation log:"
+                        \$errors | ForEach-Object { Write-Host "  Line \$(\$_.LineNumber): \$(\$_.Line.Trim())" }
+                        throw "Reconciliation SAS program encountered errors."
+                    }
+                    Write-Host "Reconciliation log clean."
+                """
+
+                // Parse the CSV audit file written by the reconciliation SAS program
+                powershell """
+                    \$csvFile = '${env.WORKSPACE_DIR}\\test-results\\recon\\recon_audit_log.csv'
+
+                    if (-not (Test-Path \$csvFile)) {
+                        Write-Host "WARNING: Reconciliation audit CSV not found at \$csvFile — skipping CSV check."
+                        exit 0
+                    }
+
+                    \$rows     = Import-Csv -Path \$csvFile
+                    \$failRows = \$rows | Where-Object { \$_.status -eq 'FAIL' }
+
+                    if (\$failRows) {
+                        Write-Host "Reconciliation FAIL rows detected:"
+                        \$failRows | ForEach-Object { Write-Host "  \$(\$_ | ConvertTo-Json -Compress)" }
+                        throw "Reconciliation failed — \$(\$failRows.Count) FAIL row(s) found in \$csvFile"
+                    }
+
+                    Write-Host "Reconciliation audit CSV checked — no FAIL rows found."
+                """
+            }
+        }
+
+        // -----------------------------------------------------------------------
+        // Stage 7 — Deploy to DW
+        // Only executes on the 'main' branch.  Parses the deployment log for
+        // ERROR: entries and fails the build if any are found.
+        // -----------------------------------------------------------------------
+        stage('Deploy to DW') {
+            when {
+                // Guard: only deploy when building the main branch
+                branch 'main'
+            }
+            steps {
+                // Ensure log directory exists
+                powershell """
+                    New-Item -ItemType Directory -Force -Path '${env.WORKSPACE_DIR}\\logs' | Out-Null
+                """
+
+                // Execute the deployment SAS program
+                bat """
+                    "${env.SAS_EXE}" ^
+                        -sysin "${env.WORKSPACE_DIR}\\deploy\\deploy_to_dw.sas" ^
+                        -log   "${env.WORKSPACE_DIR}\\logs\\deploy_to_dw.log" ^
+                        -config "${env.SAS_CFG}" ^
+                        -noovp -nosplash -nologo -icon
+                """
+
+                // Parse deployment log — any ERROR: line is a hard failure
+                powershell """
+                    \$logFile = '${env.WORKSPACE_DIR}\\logs\\deploy_to_dw.log'
+
+                    if (-not (Test-Path \$logFile)) {
+                        throw "Deployment log not found: \$logFile"
+                    }
+
+                    \$errors = Select-String -Path \$logFile -Pattern 'ERROR:' -SimpleMatch
+
+                    if (\$errors) {
+                        Write-Host "ERROR lines found in deployment log:"
+                        \$errors | ForEach-Object { Write-Host "  Line \$(\$_.LineNumber): \$(\$_.Line.Trim())" }
+                        throw "Deployment to DW failed — review \$logFile for details."
+                    }
+
+                    Write-Host "Deployment log clean — deploy to DW succeeded."
+                """
+            }
+        }
+
+        // -----------------------------------------------------------------------
+        // Stage 8 — Archive & Report
+        // Always runs regardless of earlier stage outcomes.
+        // Archives all logs, publishes JUnit XML, and sends an email summary.
+        // -----------------------------------------------------------------------
+        stage('Archive & Report') {
+            steps {
+                // Archive every .log file produced during this run
+                archiveArtifacts artifacts: 'd:/workshop/logs/**/*.log', allowEmptyArchive: true
+
+                // Publish JUnit XML results from all test stages.
+                // Note: SASUnit (https://github.com/HMS-Analytical-Software/SASUnit)
+                // generates junit.xml natively when used in production.
+                // Demo_09_SAS_Unit_Test_Harness.sas mimics this output format using
+                // a lightweight custom harness for environments where SASUnit is not
+                // installed.  Both produce XML that this step can consume.
+                // The XML files are written by the SAS test harnesses, not by this pipeline.
+                junit testResults: 'd:/workshop/test-results/**/*.xml', allowEmptyResults: true
+
+                // Send an email notification with build status and URL
+                emailext(
+                    subject: "SAS CI Pipeline: ${currentBuild.result} \u2014 ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                    body: """
+                        <html>
+                        <body>
+                        <h2>SAS 9.4 CI Pipeline Notification</h2>
+                        <p><strong>Job:</strong> ${env.JOB_NAME}</p>
+                        <p><strong>Build Number:</strong> ${env.BUILD_NUMBER}</p>
+                        <p><strong>Branch:</strong> ${env.BRANCH_NAME ?: 'N/A'}</p>
+                        <p><strong>Status:</strong> ${currentBuild.result ?: 'IN PROGRESS'}</p>
+                        <p><strong>Duration:</strong> ${currentBuild.durationString}</p>
+                        <p><strong>Build URL:</strong> <a href="${env.BUILD_URL}">${env.BUILD_URL}</a></p>
+                        <hr/>
+                        <p>Review archived logs and test results via the link above.</p>
+                        </body>
+                        </html>
+                    """,
+                    mimeType: 'text/html',
+                    // Send to the user who triggered the build; adjust as needed
+                    recipientProviders: [[$class: 'RequesterRecipientProvider'],
+                                         [$class: 'CulpritsRecipientProvider']]
+                )
+            }
+        }
+
+    } // end stages
+
+    // =========================================================================
+    // POST — always block ensures Archive & Report also runs after a failure
+    // in an earlier stage (e.g. the pipeline is aborted or a stage throws).
+    // =========================================================================
+    post {
+        always {
+            // Re-archive any logs that may have been written before the failure
+            archiveArtifacts artifacts: 'd:/workshop/logs/**/*.log', allowEmptyArchive: true
+
+            // Re-publish any JUnit XML already on disk
+            junit testResults: 'd:/workshop/test-results/**/*.xml', allowEmptyResults: true
+
+            // Send a final email reflecting the true build result
+            emailext(
+                subject: "SAS CI Pipeline: ${currentBuild.result} \u2014 ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                body: """
+                    <html>
+                    <body>
+                    <h2>SAS 9.4 CI Pipeline — Final Status</h2>
+                    <p><strong>Job:</strong> ${env.JOB_NAME}</p>
+                    <p><strong>Build Number:</strong> ${env.BUILD_NUMBER}</p>
+                    <p><strong>Branch:</strong> ${env.BRANCH_NAME ?: 'N/A'}</p>
+                    <p><strong>Status:</strong> ${currentBuild.result ?: 'SUCCESS'}</p>
+                    <p><strong>Duration:</strong> ${currentBuild.durationString}</p>
+                    <p><strong>Build URL:</strong> <a href="${env.BUILD_URL}">${env.BUILD_URL}</a></p>
+                    <hr/>
+                    <p>Review archived logs and test results via the link above.</p>
+                    </body>
+                    </html>
+                """,
+                mimeType: 'text/html',
+                recipientProviders: [[$class: 'RequesterRecipientProvider'],
+                                     [$class: 'CulpritsRecipientProvider']]
+            )
+        }
+    }
+
+} // end pipeline

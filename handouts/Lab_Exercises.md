@@ -246,6 +246,140 @@ What defect severity would you assign to this finding?
 
 ---
 
+## LAB 8 — DevOps CI/CD Pipeline for SAS 9.4 (Module 10)
+**Time:** 30 minutes | **Track:** Advanced
+
+---
+
+### 8A — SAS Unit Test Harness (10 min)
+
+#### Objective
+Run the SAS unit test harness, inspect the JUnit XML output, and record the results for each test case.
+
+#### Steps
+1. Open SAS Enterprise Guide and run `demos/Demo_09_SAS_Unit_Test_Harness.sas`
+2. Locate the generated XML output file at:
+   `d:\workshop\test-results\unit\sas_unit_results.xml`
+3. Open the XML file and identify:
+   - The `testsuite` name attribute
+   - The total number of `<testcase>` elements
+   - Any `<failure>` elements (note the message text)
+4. Record your findings in the results table below
+5. Answer the challenge question
+
+#### Results Table
+| Test Name | Expected | Actual | Pass/Fail |
+|---|---|---|---|
+| | | | |
+| | | | |
+| | | | |
+| | | | |
+| | | | |
+
+#### Challenge
+Add a 6th `%assert` call to `Demo_09_SAS_Unit_Test_Harness.sas` that checks the minimum MSRP in `SASHELP.CARS` is greater than 0. Write your code in the space below:
+
+```sas
+/* 6th assert — minimum MSRP > 0 */
+%assert(
+  testname = ___________________________,
+  condition = ___________________________,
+  expected  = ___________________________
+);
+```
+
+---
+
+### 8B — DI Studio Git Plug-in Configuration (5 min, instructor-led)
+
+#### Objective
+Follow along as the instructor demonstrates the DI Studio Git plug-in workflow using `Demo_10_Git_DI_Studio_Workflow.md` as the guide. No hands-on typing is required for this exercise.
+
+#### Instructor demonstrates
+1. Opening DI Studio → **Tools → Preferences → Git Configuration** panel
+2. Setting the repository path to `d:\workshop\sas-di-jobs`
+3. Committing a sample DI job and viewing the commit in GitLab
+
+#### Comprehension Questions
+Answer the following based on what you observed:
+
+1. Which DI Studio job artefact files are tracked by Git (name at least two file types)?
+
+   _Answer:_ ______________________________________________________
+
+2. What is the difference between a **staged** change and a **committed** change in this workflow?
+
+   _Answer:_ ______________________________________________________
+
+3. If two developers edit the same DI job simultaneously, what Git mechanism resolves the conflict?
+
+   _Answer:_ ______________________________________________________
+
+---
+
+### 8C — Jenkins Pipeline Walkthrough (10 min)
+
+#### Objective
+Read `demos/Jenkinsfile_SAS9_CI_Pipeline` and map each stage to its purpose, the SAS file it executes, and its failure/branch behaviour.
+
+#### Stage Mapping Table
+Fill in the blank cells using the Jenkinsfile as your source:
+
+| Stage # | Stage Name | SAS file executed | Failure condition | Branch restriction |
+|---|---|---|---|---|
+| 1 | Checkout | — | | |
+| 2 | SAS Syntax Check | | | |
+| 3 | Unit Tests | | | |
+| 4 | Integration Tests | | | |
+| 5 | DQ Checks | | | |
+| 6 | Reconciliation | | | |
+| 7 | Deploy to DW | | | main only |
+| 8 | Archive & Report | | | |
+
+#### Discussion Questions
+
+1. Why is the **Deploy to DW** stage restricted to the `main` branch only?
+
+   _Answer:_ ______________________________________________________
+
+2. What happens in the pipeline if `run_all_unit_tests.sas` writes `ERROR:` to the SAS log?
+
+   _Answer:_ ______________________________________________________
+
+3. How would you add a new test script to the pipeline without modifying the Jenkinsfile?
+
+   _Answer:_ ______________________________________________________
+
+---
+
+### 8D — TMAP Testing Pyramid Mapping (5 min)
+
+#### Objective
+Match each SAS test type to its position in the TMAP testing pyramid and quadrant.
+
+#### Mapping Table
+Fill in Pyramid Level, Quadrant, and Manual or Automated for each test type:
+
+| SAS Test | Pyramid Level | Quadrant | Manual or Automated |
+|---|---|---|---|
+| `%assert` unit test on a single macro | | | |
+| DI Studio job integration test | | | |
+| VA report visual QA | | | |
+| Row-level security verification | | | |
+| Performance test (10M rows) | | | |
+| End-user UAT of dashboard | | | |
+
+#### Reference
+**Pyramid levels:** Bottom (unit) · Middle (integration/module) · Top (business process/manual)
+
+**Quadrant positions:**
+- Q1 — unit + technology-facing
+- Q2 — system + business-facing
+- Q3 — end-user + business-facing
+- Q4 — non-functional + technology-facing
+
+---
+
 ## End-of-Day Assessment Questions
 
 Answer individually — discuss with the group:

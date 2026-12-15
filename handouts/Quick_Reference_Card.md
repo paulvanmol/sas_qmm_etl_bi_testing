@@ -152,4 +152,89 @@ Key NOTEs to check:
 
 ---
 
+## DevOps & CI/CD Quick Reference
+
+### SAS Batch Execution (Windows / PowerShell)
+
+```powershell
+# Run a SAS program from the command line
+"D:\Program Files\SASHome\SASFoundation\9.4\sas.exe" `
+  -sysin  "d:\workshop\demos\my_program.sas" `
+  -log    "d:\workshop\logs\my_program.log"  `
+  -config "d:\SAS\Config\Lev1\SASApp\sasv9.cfg" `
+  -nosplash `
+  -nologo
+```
+
+| Flag | Purpose |
+|---|---|
+| `-sysin` | Path to the SAS program to execute |
+| `-log` | Path where the SAS log file is written |
+| `-config` | SAS configuration file (sets librefs, autoexec, etc.) |
+| `-nosplash` | Suppress the splash screen on startup |
+| `-nologo` | Suppress the logo banner in the log |
+
+---
+
+### PowerShell Log Parser
+
+Scan a SAS log for `ERROR:` and `WARNING:` lines and count each:
+
+```powershell
+$log = "d:\workshop\logs\my_program.log"
+$errors   = Select-String -Path $log -Pattern "^ERROR:"   | Measure-Object | Select-Object -ExpandProperty Count
+$warnings = Select-String -Path $log -Pattern "^WARNING:" | Measure-Object | Select-Object -ExpandProperty Count
+Write-Host "ERRORs: $errors   WARNINGs: $warnings"
+if ($errors -gt 0) { exit 1 }
+```
+
+---
+
+### Git Commands — DI Studio Workflow
+
+Workshop repository root: `d:\workshop\sas-di-jobs`
+
+```bash
+# Clone the repository to the workshop path
+git clone http://gitlab.demo.sas.com/sas-di-jobs.git d:\workshop\sas-di-jobs
+
+# Check which files have changed
+git status
+
+# Stage a modified DI job artefact
+git add d:\workshop\sas-di-jobs\jobs\MY_ETL_JOB.xml
+
+# Commit staged changes with a message
+git commit -m "feat: add reconciliation step to MY_ETL_JOB"
+
+# Push commits to the remote (triggers Jenkins pipeline)
+git push origin main
+```
+
+---
+
+### Jenkins Pipeline Stage Reference
+
+| Stage | Trigger condition | On failure action |
+|---|---|---|
+| SAS Syntax Check | Every push to any branch | Abort pipeline, notify dev |
+| Unit Tests | Every push to any branch | Abort pipeline, publish JUnit report |
+| Integration Tests | Every push to any branch | Abort pipeline, archive log |
+| DQ Checks | Every push to any branch | Abort pipeline, archive DQ audit log |
+| Deploy to DW | Push to `main` branch only | Abort deploy, preserve previous release |
+
+---
+
+### TMAP Testing Pyramid → SAS Mapping
+
+| Pyramid Level | TMAP Name | SAS Test Artefact |
+|---|---|---|
+| Bottom | Unit / Component | `%assert` macro · single DI job unit test |
+| Middle | Integration / Module | DI Studio job sequence · reconciliation check |
+| Top | Business Process / Acceptance | VA dashboard UAT · end-user sign-off |
+
+---
+
+> 📦 **GitHub:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing — clone to `d:\workshop`
+
 *SAS QMM ETL & BI Testing Workshop — Quick Reference*

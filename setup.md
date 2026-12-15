@@ -1,93 +1,385 @@
-# sas_qmm_etl_bi_testing
+# SETUP — SAS QMM ETL & BI Testing Workshop
 
+**GitHub repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
 
+This guide walks a new participant through installing and configuring every component needed to run the workshop demos from scratch. Follow the sections in order.
 
-## Getting started
+---
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## Prerequisites
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+| Requirement | Detail |
+|---|---|
+| SAS 9.4 licensed and installed | Installation path: `D:\Program Files\SASHome` |
+| Windows OS | Windows Server 2019 or Windows 10/11 64-bit |
+| Administrator rights | Required for software installation and environment variable changes |
+| Internet access | Required to download Git, Java, Jenkins, and SASUnit |
 
-## Add your files
+---
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## Section 1 — Clone the Repository
+
+### 1.1 Install Git for Windows
+
+Download the installer from https://git-scm.com/download/win and run it. For a silent install:
+
+```powershell
+# Silent install — accept all defaults
+.\Git-2.x.x-64-bit.exe /VERYSILENT /NORESTART
+```
+
+Verify the installation:
+
+```powershell
+git --version
+# Expected: git version 2.x.x.windows.x
+```
+
+### 1.2 Clone the Workshop Repository
+
+```powershell
+git clone https://github.com/paulvanmol/sas_qmm_etl_bi_testing.git d:\workshop
+```
+
+### 1.3 Expected Folder Structure After Clone
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.sas.com/edu_project/sas_qmm_etl_bi_testing.git
-git branch -M main
-git push -uf origin main
+d:\workshop\
+  slides\         # Module slide decks (Markdown)
+  demos\          # Demo SAS programs, Jenkinsfile, workflow guides
+  handouts\       # Quick reference cards and lab sheets
+  docs\           # Supporting documentation and blog posts
+  tests\          # SAS unit, integration, DQ, and reconciliation test programs
+  deploy\         # Deployment SAS programs
+  jenkins\        # Jenkins helper scripts and pipeline configuration notes
 ```
 
-## Integrate with your tools
+> **Note:** `d:\workshop` is also used as the Jenkins agent workspace root (see Section 3).
 
-* [Set up project integrations](https://gitlab.sas.com/edu_project/sas_qmm_etl_bi_testing/-/settings/integrations)
+---
 
-## Collaborate with your team
+## Section 2 — Install Java (Jenkins Prerequisite)
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Jenkins requires a Java Development Kit. Use JDK 17 LTS (Eclipse Temurin).
 
-## Test and Deploy
+### 2.1 Download and Install
 
-Use the built-in continuous integration in GitLab.
+Download Eclipse Temurin 17 from https://adoptium.net. Choose the **Windows x64 MSI** installer for JDK 17 (LTS).
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+For a silent install:
 
-***
+```powershell
+msiexec /i OpenJDK17U-jdk_x64_windows_hotspot_17.x.x.msi /quiet ADDLOCAL=FeatureMain,FeatureEnvironment,FeatureJarFileRunWith,FeatureJavaHome
+```
 
-# Editing this README
+### 2.2 Set JAVA_HOME
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+If the installer did not set it automatically:
 
-## Suggestions for a good README
+1. Open **System Properties → Advanced → Environment Variables**.
+2. Under **System variables**, add:
+   - Variable name: `JAVA_HOME`
+   - Variable value: `C:\Program Files\Eclipse Adoptium\jdk-17.x.x.x-hotspot`
+3. Append `%JAVA_HOME%\bin` to the `Path` system variable.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+### 2.3 Verify
 
-## Name
-Choose a self-explaining name for your project.
+```powershell
+java -version
+# Expected: openjdk version "17.x.x" ...
+```
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+---
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+## Section 3 — Install Jenkins
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+### 3.1 Download and Install
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+Download the Windows LTS installer from https://www.jenkins.io/download/ (choose the **Windows** package under **LTS**).
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+Run the installer. Accept the defaults:
+- Install as a Windows service
+- Default port: **8080**
+- Use the Java installation detected automatically (JDK 17 from Section 2)
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+### 3.2 Initial Setup Wizard
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+1. Open a browser and navigate to `http://localhost:8080`.
+2. Enter the initial admin password from `C:\Program Files\Jenkins\secrets\initialAdminPassword`.
+3. Click **Install suggested plugins**.
+4. Additionally install these plugins via **Manage Jenkins → Plugin Manager → Available**:
+   - **Git plugin** — SCM integration
+   - **GitLab plugin** — webhook triggering from GitLab
+   - **JUnit plugin** — publishes JUnit XML test results in the build dashboard
+   - **Blue Ocean** (recommended) — visual pipeline and test result view
+5. Create an admin user when prompted.
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+### 3.3 Configure the Jenkins Agent on the SAS Windows Machine
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+The pipeline must run on the Windows machine that has SAS 9.4 installed.
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+1. Go to **Manage Jenkins → Nodes → New Node**.
+2. Enter:
+   - **Node name:** `sasbap-sas94`
+   - **Type:** Permanent Agent
+3. Configure the node:
+   - **Remote root directory:** `d:\workshop`
+   - **Labels:** `sasbap-sas94`
+   - **Launch method:** Launch agent via Java Web Start (or SSH if the network allows it)
+4. Save and connect the agent. The agent status should show **Connected** under **Manage Jenkins → Nodes**.
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+### 3.4 Verify Jenkins
 
-## License
-For open source projects, say how it is licensed.
+Browse to `http://localhost:8080`. The Jenkins dashboard should load with no errors.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+---
+
+## Section 4 — Configure the Jenkins Pipeline
+
+### 4.1 Create the Pipeline Job
+
+1. On the Jenkins dashboard, click **New Item**.
+2. Enter name: `SAS-QMM-CI-Pipeline`.
+3. Select **Pipeline** and click **OK**.
+
+### 4.2 Pipeline Definition
+
+1. Under **Pipeline**, set **Definition** to **Pipeline script from SCM**.
+2. Set **SCM** to **Git**.
+3. Enter **Repository URL:** `https://github.com/paulvanmol/sas_qmm_etl_bi_testing.git`
+4. Set **Script Path:** `demos/Jenkinsfile_SAS9_CI_Pipeline`
+5. Save the job.
+
+### 4.3 Configure GitLab Webhook (Optional)
+
+Triggering the Jenkins pipeline automatically on every GitLab push:
+
+1. In GitLab, open your project and go to **Settings → Integrations → Jenkins CI**.
+2. Set **Jenkins URL:** `http://<jenkins-host>:8080`
+3. Set **Project name:** `SAS-QMM-CI-Pipeline`
+4. Add a secret token and copy it.
+5. In Jenkins, go to the pipeline job → **Configure → Build Triggers** → tick **Build when a change is pushed to GitLab** and paste the secret token.
+
+### 4.4 Add Credentials for GitLab Access
+
+1. Go to **Manage Jenkins → Credentials → System → Global credentials → Add Credentials**.
+2. Choose **Username with password** (or **Secret text** for a personal access token).
+3. Enter your GitLab username/password or personal access token.
+4. Set an ID (e.g. `gitlab-credentials`) and reference it in the pipeline's SCM configuration.
+
+---
+
+## Section 5 — Install SASUnit
+
+SASUnit is an open-source SAS 9 unit testing framework licensed under the GNU GPL.  
+GitHub: https://github.com/HMS-Analytical-Software/SASUnit
+
+### 5.1 Download
+
+Go to the SASUnit GitHub releases page and download the latest release ZIP.
+
+### 5.2 Extract
+
+```powershell
+Expand-Archive -Path SASUnit-x.x.x.zip -DestinationPath d:\SASUnit
+```
+
+After extraction, the expected structure is:
+
+```
+d:\SASUnit\
+  sas\     # SASUnit macro library (%initSASUnit, %assertColumns, etc.)
+  doc\     # SASUnit documentation
+```
+
+### 5.3 Add SASUnit to the SAS Autocall Path
+
+Add the following `OPTIONS` statement in your `sasv9.cfg` file or at the start of each test session:
+
+```sas
+options sasautos=('d:\SASUnit\sas' sasautos);
+```
+
+To add it permanently, open:
+
+```
+d:\SAS\Config\Lev1\SASApp\sasv9.cfg
+```
+
+Find the `-set SASAUTOS` line and prepend `d:\SASUnit\sas`:
+
+```
+-set SASAUTOS ('d:\SASUnit\sas' '!SASROOT\sasautos')
+```
+
+### 5.4 Verify SASUnit
+
+Run the example test suite included in the SASUnit distribution:
+
+```sas
+%include 'd:\SASUnit\sas\initSASUnit.sas';
+%initSASUnit(i_projectFolder=d:\SASUnit\example);
+```
+
+If SASUnit is correctly installed the `%initSASUnit` macro resolves without an `ERROR: Apparent invocation of macro INITSASUNIT not resolved` message.
+
+### 5.5 SASUnit vs Custom Harness
+
+| Feature | Custom `%assert` Harness (Demo_09) | SASUnit |
+|---|---|---|
+| Installation required | No — macros defined inline | Yes — extract to `d:\SASUnit` |
+| JUnit XML output | Yes — written by `%assert` | Yes — built-in |
+| Supported assertions | Row count, column value, null check | Full library: columns, datasets, log content, etc. |
+| Test suite organisation | Single SAS program | Separate test programs per suite |
+| Jenkins integration | Direct — XML consumed by JUnit publisher | Direct — same XML format |
+| License | Workshop materials (CC BY 4.0) | GNU GPL |
+| Recommended for | Quick in-workshop demos | Production test automation |
+
+---
+
+## Section 6 — Configure SAS DI Studio Git Plug-in
+
+> ⚠️ **Windows Only:** The Git plug-in GUI is not available on Linux/UNIX/AWS SAS servers.
+
+**Prerequisite:** DI Studio 4.904 or later; Git for Windows installed on the SAS Application Server.
+
+### 6.1 Enable the Git Plug-in
+
+1. In DI Studio, open **Tools → Options → Source Control → Git**.
+2. Set **Local repository path:** `d:\workshop\sas-di-jobs`
+3. Set **Git user name** and **email** — these must match your GitLab account.
+4. Set the **Remote URL** to your GitLab project URL.
+
+### 6.2 Test the Connection
+
+1. Go to **Tools → Source Control → Status**.
+2. DI Studio should show the working tree status (modified files, staged files, etc.) without errors.
+
+### 6.3 Full Workflow Reference
+
+See `demos/Demo_10_Git_DI_Studio_Workflow.md` for the complete step-by-step DI Studio Git workflow, including committing DI job XML, creating merge requests, and triggering the Jenkins pipeline.
+
+---
+
+## Section 7 — Verify the Full Setup
+
+Run every check in order. All expected outputs must match before proceeding to workshop exercises.
+
+| # | Check | Command / Action | Expected Output |
+|---|---|---|---|
+| 1 | Git installed | `git --version` | `git version 2.x.x` |
+| 2 | Repo cloned | `dir d:\workshop\demos` | Lists Demo_01 through Demo_10 |
+| 3 | Java installed | `java -version` | `openjdk version "17..."` |
+| 4 | Jenkins running | Browser: `http://localhost:8080` | Jenkins dashboard loads |
+| 5 | Jenkins agent connected | Manage Jenkins → Nodes → `sasbap-sas94` | Status: Connected |
+| 6 | SAS batch works | Run the command below | Log file created, no ERROR |
+| 7 | SASUnit accessible | Run `options sasautos=...` then `%initSASUnit(...)` | No unresolved macro |
+| 8 | Demo_09 runs | Submit `demos/Demo_09_SAS_Unit_Test_Harness.sas` in SAS EG | JUnit XML created in `test-results/` |
+| 9 | Pipeline runs | Trigger `SAS-QMM-CI-Pipeline` in Jenkins | All stages green |
+
+**Check 6 — SAS batch command:**
+
+```powershell
+"D:\Program Files\SASHome\SASFoundation\9.4\sas.exe" `
+  -sysin  "d:\workshop\demos\Demo_01_Unit_Test_DI_Studio_Job.sas" `
+  -log    "d:\workshop\logs\verify_check6.log" `
+  -config "d:\SAS\Config\Lev1\SASApp\sasv9.cfg" `
+  -nosplash `
+  -nologo
+```
+
+After it completes, check the log:
+
+```powershell
+Select-String -Path "d:\workshop\logs\verify_check6.log" -Pattern "^ERROR:"
+# Expected: no matches returned
+```
+
+---
+
+## Section 8 — Directory Structure Reference
+
+```
+d:\workshop\                          # Git clone root / Jenkins agent workspace
+  slides\
+    Module_01_*.md                    # Slide decks for each module (Markdown)
+    ...
+    Module_10_DevOps_CICD_Pipeline_Test_Automation.md
+  demos\
+    Demo_01_Unit_Test_DI_Studio_Job.sas       # Unit test: single DI Studio job
+    Demo_02_Reconciliation_Framework.sas      # Source-to-target reconciliation
+    Demo_03_Data_Quality_Framework.sas        # ISO 25012 DQ dimension checks
+    Demo_04_LASR_Validation.sas               # DW vs LASR in-memory comparison
+    Demo_05_Aggregation_Validation.sas        # VA aggregation vs source sums
+    Demo_06_Performance_Test.sas              # Large dataset timing benchmarks
+    Demo_07_Security_RLS_Test.sas             # Row-level security verification
+    Demo_08_Test_Runner_Master.sas            # Master runner — all suites
+    Demo_09_SAS_Unit_Test_Harness.sas         # %assert framework + JUnit XML
+    Demo_10_Git_DI_Studio_Workflow.md         # DI Studio Git plug-in walkthrough
+    Jenkinsfile_SAS9_CI_Pipeline              # Declarative Jenkins pipeline (8 stages)
+  handouts\
+    Quick_Reference_Card.md                   # Command and checklist reference
+  docs\
+    *.mhtml                                   # Supporting blog posts (offline)
+  tests\
+    unit\
+      run_all_unit_tests.sas                  # Jenkins Stage 3 entry point
+    integration\
+      run_all_integration_tests.sas           # Jenkins Stage 4 entry point
+    dq\
+      run_dq_checks.sas                       # Jenkins Stage 5 entry point
+    recon\
+      run_reconciliation.sas                  # Jenkins Stage 6 entry point
+  deploy\
+    deploy_to_dw.sas                          # Jenkins Stage 7 — main branch only
+  jenkins\
+    helper scripts and pipeline notes
+  test-results\                               # JUnit XML output (not committed)
+  logs\                                       # SAS batch logs (not committed)
+  SETUP.md                                    # This file
+  README.md                                   # GitHub-ready overview
+  00_Workshop_Agenda_and_Overview.md          # Full-day schedule and objectives
+```
+
+---
+
+## Section 9 — Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Jenkins can't connect to SAS agent | Agent service not running or firewall blocking the JNLP port (50000) | Start the Jenkins agent service on the SAS machine; open port 50000 in Windows Firewall |
+| SAS batch exits with error but no `ERROR:` in log | SAS wrote to a different log path, or the log was truncated | Check that the `-log` path is writable; run with `-fullstimer` and inspect the last lines of the log |
+| SASUnit macros not found (`%initSASUnit` unresolved) | `d:\SASUnit\sas` not on the autocall path | Add `options sasautos=('d:\SASUnit\sas' sasautos);` before calling SASUnit macros |
+| DI Studio Git menu missing (Linux/AWS) | Git plug-in GUI is Windows-only | Use the command-line Git workflow on the SAS server instead; the plug-in is not available on Linux or AWS SAS environments |
+| Jenkins pipeline can't find `sas.exe` | `SAS_EXE` environment variable path is wrong or SAS is installed in a different location | Verify `D:\Program Files\SASHome\SASFoundation\9.4\sas.exe` exists; update the `SAS_EXE` value in the Jenkinsfile `environment` block |
+| JUnit XML not generated | Demo_09 `%assert` macro did not run, or the `test-results\` directory does not exist | Create `d:\workshop\test-results\` before running; confirm Demo_09 completed without `ERROR:` lines |
+| GitLab webhook not triggering Jenkins | Secret token mismatch, Jenkins URL unreachable from GitLab, or webhook not saved | Re-enter the secret token in both GitLab and Jenkins; test the webhook from GitLab Settings → Integrations → Test |
+| SAS metadata connection refused (port 8561) | Metadata server not running or firewall blocking port 8561 | Start the SAS Metadata Server service on `sasbap.demo.sas.com`; confirm port 8561 is open: `Test-NetConnection sasbap.demo.sas.com -Port 8561` |
+
+---
+
+## Environment Quick Reference
+
+| Setting | Value |
+|---|---|
+| SAS executable | `D:\Program Files\SASHome\SASFoundation\9.4\sas.exe` |
+| SAS config file | `d:\SAS\Config\Lev1\SASApp\sasv9.cfg` |
+| SAS Application Server | `SASApp` |
+| Metadata server | `sasbap.demo.sas.com:8561` |
+| Workshop clone path | `d:\workshop` |
+| SASUnit install path | `d:\SASUnit` |
+| Jenkins URL | `http://localhost:8080` |
+| Jenkins agent name | `sasbap-sas94` |
+
+---
+
+## Contributing and Support
+
+If you find a bug in the workshop materials or want to suggest an improvement:
+
+1. Open a **GitHub Issue** at https://github.com/paulvanmol/sas_qmm_etl_bi_testing/issues
+2. Or submit a **Pull Request** with your proposed change.
+
+---
+
+*Back to repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing*
