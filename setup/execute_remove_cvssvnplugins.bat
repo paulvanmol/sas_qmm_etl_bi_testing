@@ -1,0 +1,1 @@
+powershell -ExecutionPolicy Bypass -File remove_cvssvnplugins.ps1
