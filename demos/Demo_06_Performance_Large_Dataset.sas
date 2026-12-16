@@ -1,227 +1,205 @@
 ﻿/* ============================================================
-   DEMO 06 – Performance Testing with Large Datasets
-   Module 8: Performance Testing
+   DEMO 05 – Aggregation Validation for VA Reports
+   Module 4: Data Validation for VA
    Workshop: SAS QMM ETL & BI Testing Workshop
    Platform: SAS 9.4
    ============================================================
    PURPOSE:
-     Generate a 10M-row test dataset and benchmark:
-       - ETL sort/join/aggregate performance
-       - Filter query response times
-       - Partition vs non-partition query comparison
-     All timings written to WORK.PERF_LOG.
+     Validate that VA report aggregations match manual SAS
+     computations. Tests SUM, COUNT, AVG, DISTINCT COUNT,
+     and calculated items across filter combinations.
 
-   INSTRUCTOR NOTE:
-     This script may take 3-5 minutes to run with 10M rows.
-     For classroom demo reduce to 1M rows (&target_rows=1000000).
+   INSTRUCTOR STEPS:
+     1. Run SETUP to create the LASR proxy table
+     2. Run each aggregation check
+     3. Compare output values to what VA displays
+     4. Note the HyperLogLog COUNTD approximation demo
    ============================================================ */
 /* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
-options fullstimer msglevel=i;
+/* ---------------------------------------------------------- */
+/* SETUP — Load SASHELP.RETAIL as the LASR proxy              */
+/* ---------------------------------------------------------- */
+data WORK.LASR_RETAIL;
+  set SASHELP.RETAIL;
+  /* Add synthetic dimensions for richer testing */
+  length region $10 channel $15;
+  if mod(_n_, 3) = 0 then region  = 'North';
+  else if mod(_n_, 3) = 1 then region = 'South';
+  else region  = 'East';
 
-/* ---------------------------------------------------------- */
-/* SETUP — Control parameters                                 */
-/* ---------------------------------------------------------- */
-%let target_rows = 1000000;   /* Set to 10000000 for full test */
-%let seed        = 42;
+  if mod(_n_, 2) = 0 then channel = 'Online';
+  else channel = 'In-Store';
 
-/* ---------------------------------------------------------- */
-/* UTILITY MACRO — capture elapsed time from SAS log          */
-/* ---------------------------------------------------------- */
-%macro timer_start(label=);
-  %global _t_start_&label;
-  %let _t_start_&label = %sysfunc(datetime());
-  %put NOTE: TIMER START [&label] at %sysfunc(datetime(),datetime20.);
-%mend timer_start;
-
-%macro timer_stop(label=, desc=);
-  %let _t_end = %sysfunc(datetime());
-  %let _elapsed = %sysevalf(&_t_end - &&_t_start_&label);
-  %put NOTE: TIMER STOP  [&label] elapsed=&_elapsed seconds — &desc;
-
-  proc sql;
-    insert into WORK.PERF_LOG values (
-      "&label", "&desc", &_elapsed, datetime()
-    );
-  quit;
-%mend timer_stop;
-
-/* Create perf log table */
-proc sql;
-  create table WORK.PERF_LOG (
-    test_id     char(30),
-    description char(100),
-    elapsed_sec num,
-    run_dt      num format=datetime20.
-  );
-quit;
-
-/* ---------------------------------------------------------- */
-/* STEP 1 — Generate large fact table                         */
-/* ---------------------------------------------------------- */
-%timer_start(label=GENERATE);
-data WORK.LARGE_FACT (drop=i);
-  call streaminit(&seed);
-  length region $10 product_cat $20 channel $10;
-  array regions[5]      $10 _temporary_ ('North' 'South' 'East' 'West' 'Central');
-  array products[8]     $20 _temporary_ ('Electronics' 'Clothing' 'Food'
-                                          'Furniture' 'Sports' 'Books'
-                                          'Toys' 'Tools');
-  array channels[2]     $10 _temporary_ ('Online' 'InStore');
-
-  do i = 1 to &target_rows;
-    order_id     = i;
-    region       = regions[ceil(rand('uniform') * 5)];
-    product_cat  = products[ceil(rand('uniform') * 8)];
-    channel      = channels[ceil(rand('uniform') * 2)];
-    order_date   = '01JAN2020'd + floor(rand('uniform') * 2190); /* 6 years */
-    year         = year(order_date);
-    quarter      = qtr(order_date);
-    sales_amount = round(rand('uniform') * 5000 + 50, 0.01);
-    quantity     = ceil(rand('uniform') * 50);
-    customer_id  = ceil(rand('uniform') * 200000); /* 200K unique customers */
-    output;
-  end;
-run;
-%timer_stop(label=GENERATE, desc=Generate &target_rows rows);
-
-proc sql noprint;
-  select count(*) into :actual_rows from WORK.LARGE_FACT;
-quit;
-%put NOTE: Generated &actual_rows rows.;
-
-/* ---------------------------------------------------------- */
-/* STEP 2 — Simple aggregation (no filter)                    */
-/* ---------------------------------------------------------- */
-%timer_start(label=AGG_NOFILT);
-proc sql;
-  select region, sum(sales_amount) as total_sales,
-         count(*) as row_count
-  from WORK.LARGE_FACT
-  group by region
-  order by region;
-quit;
-%timer_stop(label=AGG_NOFILT, desc=Aggregate by region - no filter);
-
-/* ---------------------------------------------------------- */
-/* STEP 3 — Filter on a non-indexed column (simulate slow)    */
-/* ---------------------------------------------------------- */
-%timer_start(label=FILT_NOPART);
-proc sql noprint;
-  select count(*), sum(sales_amount) into :cnt, :tot
-  from WORK.LARGE_FACT
-  where product_cat = 'Electronics';
-quit;
-%timer_stop(label=FILT_NOPART, desc=Filter product_cat=Electronics (no partition));
-%put NOTE: Electronics rows=&cnt  total_sales=&tot;
-
-/* ---------------------------------------------------------- */
-/* STEP 4 — Sort the dataset (expensive operation at volume)  */
-/* ---------------------------------------------------------- */
-%timer_start(label=SORT_FULL);
-proc sort data=WORK.LARGE_FACT out=WORK.LARGE_FACT_SORTED;
-  by year region;
-run;
-%timer_stop(label=SORT_FULL, desc=Full sort by year region);
-
-/* ---------------------------------------------------------- */
-/* STEP 5 — Simulate partition filter (using sorted data)     */
-/*           In LASR, partition key queries are ~10x faster   */
-/* ---------------------------------------------------------- */
-%timer_start(label=FILT_PART);
-proc sql noprint;
-  select count(*), sum(sales_amount) into :cnt, :tot
-  from WORK.LARGE_FACT_SORTED
-  where year = 2023;           /* year is the "partition key" */
-quit;
-%timer_stop(label=FILT_PART, desc=Filter year=2023 (sorted - simulates partition));
-%put NOTE: Year=2023 rows=&cnt  total_sales=&tot;
-
-/* ---------------------------------------------------------- */
-/* STEP 6 — Complex join (simulates a VA report with dims)    */
-/* ---------------------------------------------------------- */
-/* Create a small dimension table */
-data WORK.DIM_REGION;
-  length region $10 region_mgr $30 target_sales num;
-  infile datalines dlm=',';
-  input region $ region_mgr $ target_sales;
-  datalines;
-North,Alice Smith,5000000
-South,Bob Jones,4500000
-East,Carol White,4000000
-West,David Brown,4800000
-Central,Eve Davis,3500000
-;
+  customer_id = ceil(ranuni(42) * 100); /* 100 unique customers */
+  sales_value = sales;
+  drop sales;
 run;
 
-%timer_start(label=JOIN_DIM);
+/* ---------------------------------------------------------- */
+/* AGGREGATION CHECK 1 — Total Sales (no filter)              */
+/* This value should match the VA KPI "Total Sales"           */
+/* ---------------------------------------------------------- */
+title "AGG CHECK 1: Total Sales — No Filter";
 proc sql;
-  create table WORK.ENRICHED_FACT as
-  select f.*, d.region_mgr, d.target_sales,
-         f.sales_amount / d.target_sales * 100 as pct_of_target
-  from WORK.LARGE_FACT f
-  join WORK.DIM_REGION d on f.region = d.region;
+  select
+    count(*)              as total_rows    label='Row Count',
+    sum(sales_value)      as total_sales   label='Total Sales'
+                          format=comma20.2,
+    avg(sales_value)      as avg_sale      label='Avg Sale'
+                          format=comma10.2,
+    min(sales_value)      as min_sale      label='Min Sale'
+                          format=comma10.2,
+    max(sales_value)      as max_sale      label='Max Sale'
+                          format=comma10.2
+  from WORK.LASR_RETAIL;
 quit;
-%timer_stop(label=JOIN_DIM, desc=Join large fact to region dimension);
+title;
+/* Compare these values to the VA report KPI tiles */
 
 /* ---------------------------------------------------------- */
-/* STEP 7 — Aggregation with GROUP BY multiple dimensions     */
+/* AGGREGATION CHECK 2 — Sales by Year                        */
+/* VA Bar Chart: x=Year, y=SUM(sales_value)                   */
 /* ---------------------------------------------------------- */
-%timer_start(label=AGG_MULTI);
+title "AGG CHECK 2: Total Sales by Year";
 proc sql;
-  select year, region, product_cat,
-         count(*)              as orders,
-         sum(sales_amount)     as revenue      format=comma20.2,
-         avg(sales_amount)     as avg_order    format=comma10.2,
-         count(distinct customer_id) as uniq_custs
-  from WORK.LARGE_FACT
-  group by year, region, product_cat
-  order by year, region, product_cat;
+  select
+    year              as report_year,
+    count(*)          as row_count,
+    sum(sales_value)  as total_sales format=comma20.2
+  from WORK.LASR_RETAIL
+  group by report_year
+  order by report_year;
 quit;
-%timer_stop(label=AGG_MULTI, desc=Multi-dim aggregation year x region x product);
+title;
 
 /* ---------------------------------------------------------- */
-/* PERFORMANCE REPORT                                         */
+/* AGGREGATION CHECK 3 — Sales by Year AND Region             */
+/* VA Crosstab: rows=Year, cols=Region                        */
 /* ---------------------------------------------------------- */
-title "Performance Test Results — &target_rows Rows";
-proc print data=WORK.PERF_LOG noobs;
-  var test_id description elapsed_sec;
-  format elapsed_sec 8.2;
+title "AGG CHECK 3: Sales by Year and Region";
+proc tabulate data=WORK.LASR_RETAIL format=comma15.2;
+  class year region;
+  var sales_value;
+  table year, region * sales_value * sum;
 run;
 title;
 
-/* Performance assessment against SLAs */
+/* ---------------------------------------------------------- */
+/* AGGREGATION CHECK 4 — Filtered: Year = 1993, Region=North  */
+/* Match a specific VA filter combination                     */
+/* ---------------------------------------------------------- */
+title "AGG CHECK 4: Year=1993, Region=North";
 proc sql;
-  title "Performance Assessment vs SLA";
-  select test_id, description,
-         elapsed_sec format=8.2,
-         case
-           when test_id='GENERATE'   and elapsed_sec <= 120 then 'PASS'
-           when test_id='AGG_NOFILT' and elapsed_sec <=  10 then 'PASS'
-           when test_id='FILT_NOPART'and elapsed_sec <=  15 then 'PASS'
-           when test_id='SORT_FULL'  and elapsed_sec <= 300 then 'PASS'
-           when test_id='FILT_PART'  and elapsed_sec <=   5 then 'PASS'
-           when test_id='JOIN_DIM'   and elapsed_sec <=  30 then 'PASS'
-           when test_id='AGG_MULTI'  and elapsed_sec <=  30 then 'PASS'
-           else 'REVIEW'
-         end as sla_status
-  from WORK.PERF_LOG;
-  title;
+  select
+    year, region,
+    count(*)          as row_count,
+    sum(sales_value)  as total_sales format=comma15.2,
+    avg(sales_value)  as avg_sales   format=comma10.2
+  from WORK.LASR_RETAIL
+  where year = 1993 and region = 'North'
+  group by year, region;
 quit;
+title;
 
-%put === DEMO 06 COMPLETE ===;
+/* ---------------------------------------------------------- */
+/* AGGREGATION CHECK 5 — DISTINCT COUNT (HyperLogLog note)    */
+/* VA uses COUNTD which is approximate in LASR (HyperLogLog)  */
+/* ---------------------------------------------------------- */
+title "AGG CHECK 5: Distinct Customer Count (Exact vs Approximate)";
+proc sql;
+  /* Exact count — this is what PROC SQL gives */
+  select count(distinct customer_id) as exact_distinct_customers
+  from WORK.LASR_RETAIL;
+quit;
+title;
+
+%put NOTE: ======================================================;
+%put NOTE: DISTINCT COUNT GUIDANCE:;
+%put NOTE:   PROC SQL gives EXACT distinct count;
+%put NOTE:   VA LASR COUNTD uses HyperLogLog approximation;
+%put NOTE:   Expected variance: up to 2%% of true value;
+%put NOTE:   Document this in Test Strategy (QMM-TS-001);
+%put NOTE:   Accept if within tolerance agreed with business;
+%put NOTE: ======================================================;
+
+/* ---------------------------------------------------------- */
+/* AGGREGATION CHECK 6 — Calculated Item validation           */
+/* VA Calculated Item: "Sales per Customer"                    */
+/*   = SUM(sales_value) / COUNT(DISTINCT customer_id)         */
+/* ---------------------------------------------------------- */
+title "AGG CHECK 6: Calculated Item — Sales per Customer by Year";
+proc sql;
+  select
+    year,
+    sum(sales_value)               as total_sales   format=comma15.2,
+    count(distinct customer_id)    as unique_custs,
+    sum(sales_value) /
+      count(distinct customer_id)  as sales_per_cust format=comma10.2
+  from WORK.LASR_RETAIL
+  group by year
+  order by year;
+quit;
+title;
+/* Compare "sales_per_cust" to the VA calculated item value */
+
+/* ---------------------------------------------------------- */
+/* AGGREGATION CHECK 7 — NULL handling                        */
+/* Insert some NULLs and verify VA handles them               */
+/* ---------------------------------------------------------- */
+data WORK.LASR_WITH_NULLS;
+  set WORK.LASR_RETAIL;
+  if _n_ <= 10 then sales_value = .;  /* 10 null sales */
+  if _n_ <= 5  then region = '';      /* 5 null regions */
+run;
+
+title "AGG CHECK 7a: SUM with NULLs (NULLs excluded from sum)";
+proc sql;
+  select
+    count(*)              as total_rows,
+    count(sales_value)    as non_null_rows,
+    sum(sales_value)      as total_sales format=comma15.2
+  from WORK.LASR_WITH_NULLS;
+quit;
+title;
+
+title "AGG CHECK 7b: NULL Region — Shows as (Missing) in VA";
+proc freq data=WORK.LASR_WITH_NULLS; tables region / missing; run;
+title;
+
+/* ---------------------------------------------------------- */
+/* TOLERANCE VALIDATION SUMMARY                               */
+/* ---------------------------------------------------------- */
+data WORK.AGGREGATION_VALIDATION;
+  length check_name $50 manual_value va_value status $4 note $100;
+  /* Populate this manually after comparing to VA report */
+  /* Example — instructor fills in VA values during demo  */
+  check_name   = "Total Sales (no filter)";
+  manual_value = .;   /* populated from Check 1 output */
+  va_value     = .;   /* read from VA KPI tile */
+  status       = "TBD";
+  note         = "Instructor enters VA value during demo";
+  output;
+
+  check_name   = "Total Sales Year=1993 Region=North";
+  manual_value = .;
+  va_value     = .;
+  status       = "TBD";
+  note         = "From Check 4";
+  output;
+run;
+
+title "Aggregation Validation Tracking Table";
+proc print data=WORK.AGGREGATION_VALIDATION noobs; run;
+title;
+
+%put === DEMO 05 COMPLETE ===;
 /* ============================================================
-   EXPECTED PATTERN (1M rows on modern hardware):
-     GENERATE    : ~5-10s
-     AGG_NOFILT  : ~2-5s
-     FILT_NOPART : ~2-5s (full scan)
-     SORT_FULL   : ~15-30s (expensive!)
-     FILT_PART   : ~1-3s (uses sort order = faster)
-     JOIN_DIM    : ~5-15s
-     AGG_MULTI   : ~5-10s
-
-   KEY TEACHING POINT:
-     Sort/partition alignment is the biggest performance lever.
-     In LASR, partition by the most-filtered column (usually date/year).
+   INSTRUCTOR NOTES:
+   1. Run each check, note the values
+   2. Open the VA Retail Dashboard (loaded from LASR_RETAIL)
+   3. Compare each VA value to the PROC SQL output
+   4. Enter actual VA values in AGGREGATION_VALIDATION table
+   5. Any discrepancy triggers a defect investigation
    ============================================================ */
 /* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */

@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    DEMO 08 – Master Test Runner
    All Modules: Automated Test Execution Framework
    Workshop: SAS QMM ETL & BI Testing Workshop
@@ -21,7 +21,7 @@ options fullstimer msglevel=i nodate nonumber;
 /* ---------------------------------------------------------- */
 /* SETUP — Define paths and run parameters                    */
 /* ---------------------------------------------------------- */
-%let DEMO_PATH    = c:\workshop\kiroproject\QMM ETL BI Testing workshop\demos;
+%let DEMO_PATH    = D:\Workshop\sas_qmm_etl_bi_testing\demos;
 %let RUN_DT       = %sysfunc(today(), date9.);
 %let RUN_DTM      = %sysfunc(datetime(), datetime20.);
 %let TESTER       = Workshop Participant;
@@ -104,7 +104,7 @@ quit;
     insert into WORK.MASTER_TEST_RESULTS values (
       "&suite_id", "&suite_name",
       &total_c, &pass_c, &fail_c, &rate,
-      "&o_status", &_elapsed, datetime()
+      "&o_status", &_elapsed, &_t_end
     );
   quit;
 

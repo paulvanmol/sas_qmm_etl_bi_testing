@@ -46,10 +46,17 @@ run;
 /* In production: stored in LASR Permission Conditions        */
 /* ---------------------------------------------------------- */
 data WORK.USER_ACCESS_MATRIX;
-  length username $20 allowed_region $10 role $20;
-  infile datalines dlm='|';
-  input username $ allowed_region $ role $;
-  datalines;
+    length username $20
+           allowed_region $10
+           role $20;
+
+    infile datalines dlm='|' dsd truncover;
+
+    input username :$20.
+          allowed_region :$10.
+          role :$20.;
+
+datalines;
 user_north|North|Regional Manager
 user_south|South|Regional Manager
 user_east|East|Regional Manager
@@ -64,27 +71,48 @@ run;
 /* In production, LASR does this automatically at server level */
 /* ---------------------------------------------------------- */
 %macro simulate_user_view(username=user_north);
-  /* Lookup allowed region for this user */
-  proc sql noprint;
-    select allowed_region into :allowed_rgn trimmed
-    from WORK.USER_ACCESS_MATRIX
-    where username = "&username";
-  quit;
 
-  /* Apply the RLS filter */
-  %if &allowed_rgn = ALL %then %do;
-    /* Executive / Read-only sees all data */
-    data WORK.USER_VIEW_&username;
-      set WORK.FACT_SALES_FULL;
-    run;
-  %end;
-  %else %do;
-    /* Regional user sees only their region */
-    data WORK.USER_VIEW_&username;
-      set WORK.FACT_SALES_FULL;
-      where region = "&allowed_rgn";
-    run;
-  %end;
+    %local allowed_rgn access_count;
+
+    proc sql noprint;
+
+        select count(*)
+        into :access_count trimmed
+        from WORK.USER_ACCESS_MATRIX
+        where username = "&username";
+
+        select allowed_region
+        into :allowed_rgn trimmed
+        from WORK.USER_ACCESS_MATRIX
+        where username = "&username";
+
+    quit;
+
+    /* Deny access if user is not configured */
+
+    %if &access_count ne 1 %then %do;
+
+        %put ERROR: User &username has no unique access mapping.;
+        %return;
+
+    %end;
+
+    %if %upcase(&allowed_rgn) = ALL %then %do;
+
+        data WORK.USER_VIEW_&username;
+            set WORK.FACT_SALES_FULL;
+        run;
+
+    %end;
+    %else %do;
+
+        data WORK.USER_VIEW_&username;
+            set WORK.FACT_SALES_FULL;
+            where region = "&allowed_rgn";
+        run;
+
+    %end;
+
 %mend simulate_user_view;
 
 /* Generate each user's view */
@@ -96,46 +124,122 @@ run;
 /* RLS VERIFICATION TESTS                                     */
 /* ---------------------------------------------------------- */
 
-%macro rls_test(username=, expected_region=, expect_all=N);
-  /* Get what this user sees */
-  proc sql noprint;
-    select count(distinct region) into :distinct_regions
-    from WORK.USER_VIEW_&username;
-    select count(*)               into :row_count
-    from WORK.USER_VIEW_&username;
-  quit;
+%macro rls_test(
+    username=,
+    expected_region=,
+    expect_all=N
+);
 
-  /* Count rows with forbidden regions */
-  %if &expect_all = N %then %do;
+    %local distinct_regions
+           row_count
+           forbidden_rows
+           expected_rows
+           status;
+
+    /* Count visible rows and regions */
+
     proc sql noprint;
-      select count(*) into :forbidden_rows
-      from WORK.USER_VIEW_&username
-      where region ne "&expected_region";
+
+        select count(*),
+               count(distinct region)
+
+        into :row_count trimmed,
+             :distinct_regions trimmed
+
+        from WORK.USER_VIEW_&username;
+
     quit;
-    %let status = %sysfunc(ifc(%sysevalf(&forbidden_rows = 0), PASS, FAIL));
-  %end;
-  %else %do;
-    /* Executive sees all 5 regions */
-    %let forbidden_rows = 0;
-    %let status = %sysfunc(ifc(%sysevalf(&distinct_regions = 5), PASS, FAIL));
-  %end;
 
-  %put NOTE: ================================================;
-  %put NOTE: RLS TEST: &username;
-  %put NOTE:   Expected region : &expected_region;
-  %put NOTE:   Rows visible    : &row_count;
-  %put NOTE:   Distinct regions: &distinct_regions;
-  %put NOTE:   Forbidden rows  : &forbidden_rows;
-  %put NOTE:   STATUS          : &status;
-  %put NOTE: ================================================;
+    /* Determine expected visibility */
 
-  /* Log result */
-  proc sql;
-    insert into WORK.RLS_TEST_LOG values (
-      "&username", "&expected_region", &row_count,
-      &distinct_regions, &forbidden_rows, "&status", datetime()
-    );
-  quit;
+    %if %upcase(&expect_all) = Y %then %do;
+
+        proc sql noprint;
+
+            select count(*)
+            into :expected_rows trimmed
+            from WORK.FACT_SALES_FULL;
+
+        quit;
+
+        %let forbidden_rows=0;
+
+        %let status=FAIL;
+
+        %if &row_count = &expected_rows %then %do;
+            %if &distinct_regions = 5 %then %do;
+                %let status=PASS;
+            %end;
+        %end;
+
+    %end;
+    %else %do;
+
+        proc sql noprint;
+
+            select count(*)
+            into :expected_rows trimmed
+            from WORK.FACT_SALES_FULL
+            where region = "&expected_region";
+
+            select count(*)
+            into :forbidden_rows trimmed
+            from WORK.USER_VIEW_&username
+            where region ne "&expected_region";
+
+        quit;
+
+        %let status=FAIL;
+
+        %if &forbidden_rows = 0 %then %do;
+            %if &row_count = &expected_rows %then %do;
+                %let status=PASS;
+            %end;
+        %end;
+
+    %end;
+
+    /* Write result to audit log */
+
+    data WORK._RLS_TEST_ROW;
+
+        length username $20
+               expected_region $10
+               status $4;
+
+        format run_dt datetime20.;
+
+        username = "&username";
+        expected_region = "&expected_region";
+
+        row_count = &row_count;
+        distinct_regions = &distinct_regions;
+        forbidden_rows = &forbidden_rows;
+
+        status = "&status";
+        run_dt = datetime();
+
+        output;
+
+    run;
+
+    proc append
+        base=WORK.RLS_TEST_LOG
+        data=WORK._RLS_TEST_ROW;
+    run;
+
+    /* Display result */
+
+    %put NOTE: ================================================;
+    %put NOTE: RLS TEST: &username;
+    %put NOTE: Expected region: &expected_region;
+    %put NOTE: Expected rows: &expected_rows;
+    %put NOTE: Visible rows: &row_count;
+    %put NOTE: Distinct regions: &distinct_regions;
+    %put NOTE: Forbidden rows: &forbidden_rows;
+    %put NOTE: STATUS: &status;
+    %put NOTE: ================================================;
+
 %mend rls_test;
 
 /* Create test log */
@@ -214,18 +318,18 @@ title;
 
    1. Log into SAS EG as user_north
       proc sql; select distinct region from MYLASRLIB.FACT_SALES; quit;
-      → Expected: only 'North'
+      Expected: only 'North'
 
    2. Log into VA Viewer as user_north
-      → Open Sales Dashboard
-      → KPI Total should show only North regional total
-      → Export to Excel → verify only North rows in file
+      Open Sales Dashboard
+      KPI Total should show only North regional total
+      Export to Excel verify only North rows in file
 
    3. Log into SAS EG as user_north
-      → Attempt direct LASR query for all regions
-      → Expected: LASR RLS filters to North automatically
+      Attempt direct LASR query for all regions
+      Expected: LASR RLS filters to North automatically
 
    4. Log into SAS EG as user_exec
-      → All 5 regions visible
+      All 5 regions visible
    ============================================================ */
 /* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */

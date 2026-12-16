@@ -65,10 +65,12 @@ run;
     select count(*)       into :las_rows  from &las_lib..&las_tbl;
     select sum(&metric)   into :dw_sum    from &dw_lib..&dw_tbl;
     select sum(&metric)   into :las_sum   from &las_lib..&las_tbl;
-    select count(*) where &metric is missing into :dw_nulls
-      from &dw_lib..&dw_tbl;
-    select count(*) where &metric is missing into :las_nulls
-      from &las_lib..&las_tbl;
+    select count(*)  into :dw_nulls
+      from &dw_lib..&dw_tbl 
+	where &metric is missing;
+    select count(*)  into :las_nulls
+      from &las_lib..&las_tbl 
+	where &metric is missing;
   quit;
 
   %let row_diff     = %sysevalf(&dw_rows  - &las_rows);
@@ -137,8 +139,8 @@ proc sql;
          count(*) as row_count,
          sum(sales_amount) as total_sales format=comma20.2
   from WORK.DW_FACT_RETAIL
-  group by calculated yr
-  order by calculated yr;
+  group by  yr
+  order by  yr;
 quit;
 title;
 
@@ -148,8 +150,8 @@ proc sql;
          count(*) as row_count,
          sum(sales_amount) as total_sales format=comma20.2
   from WORK.LASR_FACT_RETAIL
-  group by calculated yr
-  order by calculated yr;
+  group by yr
+  order by yr;
 quit;
 title;
 

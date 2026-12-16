@@ -68,8 +68,8 @@ proc sql;
     count(*)          as row_count,
     sum(sales_value)  as total_sales format=comma20.2
   from WORK.LASR_RETAIL
-  group by calculated report_year
-  order by calculated report_year;
+  group by report_year
+  order by report_year;
 quit;
 title;
 

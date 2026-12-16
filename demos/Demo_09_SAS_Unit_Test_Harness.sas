@@ -42,30 +42,42 @@
    1. Macro definitions
    ============================================================ */
 /* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
+%macro assert_init(
+    suite_name=SAS_Unit_Tests,
+    output_dir=D:\Workshop\sas_qmm_etl_bi_testing\test_results\unit
+);
 
-%macro assert_init(suite_name=SAS_Unit_Tests, output_dir=D:\Workshop\sas_qmm_etl_bi_testing\test-results\unit);
+    %global _ASSERT_SUITE_NAME_
+            _ASSERT_OUTPUT_DIR_
+            _ASSERT_PASS_COUNT_
+            _ASSERT_FAIL_COUNT_
+            _ASSERT_START_TIME_;
 
-    /* Store suite configuration in global macro variables */
-    %global _ASSERT_SUITE_NAME_;
-    %global _ASSERT_OUTPUT_DIR_;
-    %global _ASSERT_PASS_COUNT_;
-    %global _ASSERT_FAIL_COUNT_;
-    %global _ASSERT_TEST_CASES_;
-    %global _ASSERT_START_TIME_;
+    %let _ASSERT_SUITE_NAME_=&suite_name;
+    %let _ASSERT_OUTPUT_DIR_=&output_dir;
+    %let _ASSERT_PASS_COUNT_=0;
+    %let _ASSERT_FAIL_COUNT_=0;
+    %let _ASSERT_START_TIME_=%sysfunc(datetime());
 
-    %let _ASSERT_SUITE_NAME_  = &suite_name;
-    %let _ASSERT_OUTPUT_DIR_  = &output_dir;
-    %let _ASSERT_PASS_COUNT_  = 0;
-    %let _ASSERT_FAIL_COUNT_  = 0;
-    %let _ASSERT_TEST_CASES_  = ;
-    %let _ASSERT_START_TIME_  = %sysfunc(datetime());
+    /* Create directory if its parent already exists */
+    options dlcreatedir;
 
-    /* Create output directory if it does not exist */
-    /* Use systask command on Windows                */
-    systask command "mkdir ""&output_dir"" 2>nul" wait;
+    libname _outdir "&output_dir";
+    libname _outdir clear;
 
-    %put NOTE: [assert_init] Suite ""&suite_name"" initialised.;
-    %put NOTE: [assert_init] Output directory: &output_dir;
+    /* Initialize test results */
+
+    data WORK._ASSERT_RESULTS;
+        length test_name $200
+               message $1000
+               status $4;
+
+        stop;
+    run;
+
+    %put NOTE: Assertion framework initialized.;
+    %put NOTE: Suite: &suite_name;
+    %put NOTE: Output: &output_dir;
 
 %mend assert_init;
 
@@ -90,98 +102,205 @@
 %mend _xml_escape;
 
 
-%macro assert(test_name=, condition=, message=);
+%macro assert(
+    test_name=,
+    condition=,
+    message=
+);
 
-    %global _ASSERT_PASS_COUNT_;
-    %global _ASSERT_FAIL_COUNT_;
-    %global _ASSERT_TEST_CASES_;
-
-    /* Evaluate the condition */
     %local _result_;
-    %let _result_ = %sysevalf(&condition, boolean);
 
-    /* XML-escape test_name and message for embedding in XML */
-    %global _XML_ESC_OUT_;
-    %global _XML_ESC_WORK_;
+    /* Evaluate the assertion */
 
-    %let _XML_ESC_WORK_ = &test_name;
-    %_xml_escape(&test_name);
-    %local _esc_name_;
-    %let _esc_name_ = &_XML_ESC_OUT_;
+    %let _result_=%sysevalf(&condition,boolean);
 
-    %let _XML_ESC_WORK_ = &message;
-    %_xml_escape(&message);
-    %local _esc_msg_;
-    %let _esc_msg_ = &_XML_ESC_OUT_;
+    %if &_result_=1 %then %do;
 
-    %if &_result_ = 1 %then %do;
-        /* PASS */
-        %let _ASSERT_PASS_COUNT_ = %eval(&_ASSERT_PASS_COUNT_ + 1);
-        %put TEST [&test_name] PASS;
+        %let _ASSERT_PASS_COUNT_=
+            %eval(&_ASSERT_PASS_COUNT_+1);
 
-        /* Append passing <testcase> element */
-        %let _ASSERT_TEST_CASES_ = &_ASSERT_TEST_CASES_
-    <testcase name="&_esc_name_" classname="&_ASSERT_SUITE_NAME_" time="0"/>;
     %end;
     %else %do;
-        /* FAIL */
-        %let _ASSERT_FAIL_COUNT_ = %eval(&_ASSERT_FAIL_COUNT_ + 1);
-        %put TEST [&test_name] FAIL -- &message;
 
-        /* Append failing <testcase> element with <failure> child */
-        %let _ASSERT_TEST_CASES_ = &_ASSERT_TEST_CASES_
-    <testcase name="&_esc_name_" classname="&_ASSERT_SUITE_NAME_" time="0">
-      <failure message="&_esc_msg_">&_esc_msg_</failure>
-    </testcase>;
+        %let _ASSERT_FAIL_COUNT_=
+            %eval(&_ASSERT_FAIL_COUNT_+1);
+
+    %end;
+
+    /* Store result in a SAS dataset */
+
+    data WORK._ASSERT_ROW;
+
+        length test_name $200
+               message $1000
+               status $4;
+
+        test_name = symget('test_name');
+        message   = symget('message');
+
+        if &_result_=1 then status='PASS';
+        else status='FAIL';
+
+        output;
+
+    run;
+
+    proc append
+        base=WORK._ASSERT_RESULTS
+        data=WORK._ASSERT_ROW;
+    run;
+
+    %if &_result_=1 %then %do;
+        %put NOTE: TEST PASS: &test_name;
+    %end;
+    %else %do;
+        %put ERROR: TEST FAIL: &test_name;
+        %put ERROR: &message;
     %end;
 
 %mend assert;
 
-
 %macro assert_finish;
 
-    %global _ASSERT_SUITE_NAME_;
-    %global _ASSERT_OUTPUT_DIR_;
-    %global _ASSERT_PASS_COUNT_;
-    %global _ASSERT_FAIL_COUNT_;
-    %global _ASSERT_TEST_CASES_;
-    %global _ASSERT_START_TIME_;
+    %local _total_tests_
+           _elapsed_time_
+           _outfile_;
 
-    /* Compute elapsed time */
-    %local _total_tests_ _elapsed_time_ _outfile_;
-    %let _total_tests_  = %eval(&_ASSERT_PASS_COUNT_ + &_ASSERT_FAIL_COUNT_);
-    %let _elapsed_time_ = %sysevalf(%sysfunc(datetime()) - &_ASSERT_START_TIME_, best12.);
-    %let _outfile_      = &_ASSERT_OUTPUT_DIR_.\test_results.xml;
+    %let _total_tests_=
+        %eval(&_ASSERT_PASS_COUNT_+&_ASSERT_FAIL_COUNT_);
 
-    /* Write JUnit XML file line by line using a DATA step */
+    %let _elapsed_time_=
+        %sysevalf(
+            %sysfunc(datetime())-&_ASSERT_START_TIME_
+        );
+
+    %let _outfile_=&_ASSERT_OUTPUT_DIR_.\test_results.xml;
+
+    /* Write XML header */
+
     data _null_;
-        file "&_outfile_" lrecl=32767 encoding='utf-8';
+
+        file "&_outfile_"
+            encoding='utf-8'
+            lrecl=32767;
+
+        length suite_name $1000
+               line $32767;
+
+        suite_name=symget('_ASSERT_SUITE_NAME_');
+
+        suite_name=tranwrd(suite_name,'&','&amp;');
+        suite_name=tranwrd(suite_name,'<','&lt;');
+        suite_name=tranwrd(suite_name,'>','&gt;');
+        suite_name=tranwrd(suite_name,'"','&quot;');
 
         put '<?xml version="1.0" encoding="UTF-8"?>';
-        put "<testsuite name=""&_ASSERT_SUITE_NAME_"""
-            " tests=""&_total_tests_"""
-            " failures=""&_ASSERT_FAIL_COUNT_"""
-            ' errors="0"'
-            " time=""&_elapsed_time_"">";
 
-        /* Write accumulated testcase elements */
-        %local _tc_line_;
-        %let _tc_line_ = &_ASSERT_TEST_CASES_;
-        put "&_tc_line_";
+        line=cats(
+            '<testsuite name="',
+            trim(suite_name),
+            '" tests="',
+            "&_total_tests_",
+            '" failures="',
+            "&_ASSERT_FAIL_COUNT_",
+            '" errors="0" time="',
+            "&_elapsed_time_",
+            '">'
+        );
 
-        put '</testsuite>';
+        put line;
+
     run;
 
-    /* Log summary */
-    %put ;
-    %put ============================================================;
-    %put  TEST SUITE SUMMARY: &_ASSERT_SUITE_NAME_;
-    %put  Total  : &_total_tests_;
-    %put  Passed : &_ASSERT_PASS_COUNT_;
-    %put  Failed : &_ASSERT_FAIL_COUNT_;
-    %put  Output : &_outfile_;
-    %put ============================================================;
-    %put ;
+    /* Write individual test cases */
+
+    data _null_;
+
+        set WORK._ASSERT_RESULTS;
+
+        file "&_outfile_"
+            mod
+            encoding='utf-8'
+            lrecl=32767;
+
+        length xml_name $2000
+               xml_message $6000
+               line $16000;
+
+        xml_name=strip(test_name);
+        xml_message=strip(message);
+
+        /* XML escaping */
+
+        xml_name=tranwrd(xml_name,'&','&amp;');
+        xml_name=tranwrd(xml_name,'<','&lt;');
+        xml_name=tranwrd(xml_name,'>','&gt;');
+        xml_name=tranwrd(xml_name,'"','&quot;');
+        xml_name=tranwrd(xml_name,"'",'&apos;');
+
+        xml_message=tranwrd(xml_message,'&','&amp;');
+        xml_message=tranwrd(xml_message,'<','&lt;');
+        xml_message=tranwrd(xml_message,'>','&gt;');
+        xml_message=tranwrd(xml_message,'"','&quot;');
+        xml_message=tranwrd(xml_message,"'",'&apos;');
+
+        if status='PASS' then do;
+
+            line=cats(
+                '<testcase name="',
+                trim(xml_name),
+                '" time="0"/>'
+            );
+
+            put line;
+
+        end;
+        else do;
+
+            line=cats(
+                '<testcase name="',
+                trim(xml_name),
+                '" time="0">'
+            );
+
+            put line;
+
+            line=cats(
+                '<failure message="',
+                trim(xml_message),
+                '"/>'
+            );
+
+            put line;
+
+            put '</testcase>';
+
+        end;
+
+    run;
+
+    /* Close XML */
+
+    data _null_;
+
+        file "&_outfile_"
+            mod
+            encoding='utf-8';
+
+        put '</testsuite>';
+
+    run;
+
+    /* Summary */
+
+    %put NOTE: ========================================;
+    %put NOTE: UNIT TEST SUMMARY;
+    %put NOTE: Suite: &_ASSERT_SUITE_NAME_;
+    %put NOTE: Total: &_total_tests_;
+    %put NOTE: Passed: &_ASSERT_PASS_COUNT_;
+    %put NOTE: Failed: &_ASSERT_FAIL_COUNT_;
+    %put NOTE: XML: &_outfile_;
+    %put NOTE: ========================================;
 
 %mend assert_finish;
 
@@ -191,7 +310,7 @@
    ============================================================ */
 /* Repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing */
 
-%assert_init(suite_name=SASHELP_CARS_Tests, output_dir=D:\Workshop\sas_qmm_etl_bi_testing\test-results\unit);
+%assert_init(suite_name=SASHELP_CARS_Tests, output_dir=D:\Workshop\sas_qmm_etl_bi_testing\test_results\unit);
 
 
 /* ------------------------------------------------------------ */
