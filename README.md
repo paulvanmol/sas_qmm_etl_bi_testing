@@ -1,6 +1,6 @@
 ﻿# SAS QMM ETL & BI Testing Workshop
 
-**SAS 9.4** | **DI Studio 4.x** | **VA 7.5** | **Jenkins** | **SASUnit**
+**SAS 9.4** | **DI Studio 4.x** | **VA 7.5** | **DevOps** | **SASUnit**
 
 This repository contains all materials for a one-day SAS workshop on Quality Management Methodology (QMM) testing applied to ETL pipelines built in SAS DI Studio 9.4 and reports built in SAS Visual Analytics 7.5. The workshop covers unit testing, reconciliation, data quality checks, row-level security testing, CI/CD pipeline automation with Jenkins, and DevOps practices for SAS 9.4 environments.
 
