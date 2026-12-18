@@ -1,8 +1,22 @@
-﻿# Module 10 – DevOps, CI/CD Pipeline & Test Automation
+# Module 10 – DevOps, CI/CD Pipeline & Test Automation
 ## TMAP Quality for DevOps Teams · SAS 9.4 DevOps Applied Practice
 
 **Duration:** 60 minutes | **Format:** Lecture + Demo
 **Delivery slot:** 16:30–17:30 (Advanced Track)
+
+### How to use this deck: choose one CI path per delivery
+
+Section A (TMAP, slides 1–9) and the common SAS 9.4 slides (10–14) are delivered in every session. Then present **one** orchestration path, matching the customer's toolchain. The other paths stay in the deck as backup slides.
+
+| Path | Customer uses | Slides | Demo | Setup guide |
+|---|---|---|---|---|
+| **J — Jenkins** | Jenkins (with GitLab or GitHub as source) | J1–J3 | [`demos/Demo_10_Git_DI_Studio_Workflow.md`](../demos/Demo_10_Git_DI_Studio_Workflow.md) | Jenkins controller + Windows agent (see setup guide, Appendix B) |
+| **G — GitHub Actions** | github.com or GitHub Enterprise Server | G1–G4 | [`demos/Demo_10b_GitHub_Actions_DI_Studio.md`](../demos/Demo_10b_GitHub_Actions_DI_Studio.md) | [`setup_githubrunner.md`](../setup_githubrunner.md) |
+| **L — GitLab CI/CD** | gitlab.com or self-managed GitLab | L1–L3 | Demo 10b, GitLab variant (Part 8) | [`setup_githubrunner.md`, Appendix A](../setup_githubrunner.md#appendix-a-gitlab-cicd-with-a-self-hosted-windows-runner) |
+
+**Suggested timing (60 min):** Section A 20 min · common SAS 9.4 slides 12 min · chosen path 8 min · demo 15 min · checkpoint 5 min.
+
+> **Status:** the GitHub Actions and GitLab paths follow the vendor documentation but have not yet been validated end-to-end on the workshop image. Dry-run the chosen path before each delivery.
 
 ---
 
@@ -10,12 +24,12 @@
 
 # DevOps, CI/CD Pipeline & Test Automation
 ### TMAP Quality for DevOps Teams + SAS 9.4 Applied Practice
-**SAS DI Studio 9.4 | Jenkins | GitLab**
+**SAS DI Studio 4.9x | Git | Jenkins · GitHub Actions · GitLab CI/CD**
 
 > *"Quality Engineering = Taking Responsibility together to deliver business value at speed."*
 > — TMAP DevOps Webinar, Sogeti
 
-**Presenter note:** Content in Section A is based on the TMAP webinar *Quality for DevOps Teams* by Rik Marselis, Wouter Ruigrock, Berend Veenendaal, and Dennis Geurts (Sogeti). Section B applies those principles to SAS 9.4 using the SAS Communities blog series on DevOps pipelines for DI Studio.
+**Presenter note:** Content in Section A is based on the TMAP webinar *Quality for DevOps Teams* by Rik Marselis, Wouter Ruigrock, Berend Veenendaal, and Dennis Geurts (Sogeti). Section B applies those principles to SAS 9.4. The Jenkins path follows the SAS Communities blog series on DevOps pipelines for DI Studio; the GitHub Actions and GitLab paths apply the same pattern with a self-hosted runner.
 
 ---
 
@@ -249,201 +263,419 @@ Define the capabilities your organisation needs; tools that fulfil them will cha
 
 ---
 
+# SECTION B — SAS 9.4 Applied Practice (common to all paths)
+
+---
+
 ## SLIDE 10 — SAS 9.4 in a DevOps Pipeline — Overview
 
 ### Applying DevOps Principles to SAS DI Studio
 
-Three pillars make a DevOps pipeline practical for SAS 9.4:
+Three pillars make a DevOps pipeline practical for SAS 9.4. The **orchestrator is exchangeable** (Slide 7): the pillars stay the same.
 
 | Pillar | What It Provides |
 |---|---|
-| **Source control — DI Studio Git plug-in** | Exports DI job XML to Git, enabling versioning of DI jobs and triggering CI on push |
-| **CI automation — Jenkins** | Pipelines call SAS in batch mode, parse logs for errors, and publish JUnit XML test results to the Jenkins UI |
-| **Automated testing — SAS unit test framework** | A custom `%assert` macro framework generates JUnit-compatible XML, consumed natively by Jenkins |
+| **Source control — DI Studio Git plug-in** | Archives DI jobs as SAS packages (`.spk`) and pushes them to a Git repository (GitHub or GitLab) |
+| **CI automation — Jenkins, GitHub Actions or GitLab CI/CD** | An agent or runner on a Windows SAS machine imports and deploys the packages, runs SAS in batch, checks return codes and logs |
+| **Automated testing — SAS test programs** | SASUnit or `%assert`-style macros, `PROC COMPARE` regression tests, DQ and reconciliation checks; results written as JUnit XML |
 
-**End-to-end architecture:**
+**End-to-end architecture (tool-neutral):**
 
-```
-DI Studio  ──►  GitLab  ──►  Jenkins  ──►  SAS Batch
-                                  │
-                          Log parsing (PowerShell)
-                                  │
-                          JUnit XML generation
-                                  │
-                    Jenkins Test Report & Dashboard
-                                  │
-                          Deploy to Data Warehouse
+```text
+DI Studio ──► Git repository ──► CI orchestrator ──► Windows agent/runner with SAS 9.4 (TEST)
+ (archive .spk)  (GitHub/GitLab)   (Jenkins / Actions / GitLab CI)        │
+                                                    ImportPackage ► DeployJobs ► SAS batch run
+                                                                          │
+                                                    return code + log scan + JUnit XML
+                                                                          │
+                                                    status check on PR/MR ► review ► merge
 ```
 
-**Key principle:** Every push to GitLab triggers the Jenkins pipeline automatically via a webhook — no manual test runs.
+**Key principle:** every push or pull/merge request triggers the pipeline automatically — no manual test runs — and a failing check blocks the merge.
 
-**Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
+**Repository:** [https://github.com/paulvanmol/sas_qmm_etl_bi_testing](https://github.com/paulvanmol/sas_qmm_etl_bi_testing)
 
 ---
 
-## SLIDE 11 — DI Studio Git Plug-in Configuration
+## SLIDE 11 — DI Studio Git Plug-in
 
 ### Versioning SAS DI Jobs
 
-**Prerequisites:** DI Studio 4.x, Git client installed on the SAS server, GitLab or GitHub repository.
+**Prerequisites:** DI Studio 4.904 or later (SAS 9.4M6+), Git for Windows on the DI Studio machine, a GitHub or GitLab repository, a personal access token (PAT). CVS and SVN plug-in folders removed from SAS Home (only one version-control plug-in can be active).
 
-**Configuration steps:**
+**Configuration:** **Tools > Options > Git Plug-in**
 
-1. In DI Studio, open **Tools → Plug-in Manager** and enable the Git plug-in.
-2. Set the local Git repository path (e.g. `D:\Workshop\sas_qmm_etl_bi_testing\di_jobs`).
-3. Configure the remote URL:
-   `http://gitlab.demo.sas.com/sas-workshop/qmm-testing.git`
-4. Set credentials (username and personal access token).
+| Field | Example |
+|---|---|
+| Git Repository URL | `https://github.com/<user>/diftgit.git` or `https://gitlab.example.com/<group>/diftgit.git` |
+| Location of Git executable | `C:\Program Files\Git\bin\git.exe` |
+| Location of Git repository | An empty local folder, e.g. `C:\temp\diftgit` |
+| Branch (4.906 / 4.910 only) | `main` or `feature/list-job` — the branch must already exist on the remote |
+| Connection type | `https` (user name + PAT) |
 
-**What gets versioned:**
+Then select **Initialize Repository**. The remote must contain `Archives.xml` with `<?xml version="1.0" encoding="UTF-8"?><ROOT></ROOT>`.
 
-- DI job XML files (`*.xml`)
-- Stored process SAS code
-- Metadata export packages
+**What the plug-in does:**
 
-**Commit and push workflow:**
+- **Archive as SAS Package** (right-click a job in Folders) → exports the job as `.spk`, updates `Archives.xml`, commits and pushes with your comment.
+- **Archived SAS Packages** → list versions, **Compare To…** (XML compare against the current job), restore a version, delete permanently.
 
-```
-Developer saves DI job in SAS Management Console
-        │
-        ▼
-Opens Git plug-in in DI Studio
-        │
-        ▼
-Stages changed XML file(s)
-        │
-        ▼
-Writes commit message → pushes to GitLab feature branch
-        │
-        ▼
-Opens merge request → webhook triggers Jenkins pipeline
-```
+**What it does not do:** it does not deploy or run the job, it does not create branches or merge, and `.spk` files are binary (no line diff on GitHub/GitLab). Deployment and testing belong to the CI pipeline.
+
+**Presenter note:** Hand-written SAS programs, test programs and pipeline files (`ci.yml`, `.gitlab-ci.yml`, `Jenkinsfile`) are versioned with normal Git, in a **separate clone** — never inside the folder the plug-in manages.
 
 ---
 
-## SLIDE 12 — GitLab Repository Structure for SAS 9 Projects
+## SLIDE 12 — Branching by SAS Version
 
-### Recommended Directory Layout
+### Same goal, two starting points
 
-```
-qmm-testing/
-  src/
-    sas/          # Hand-written SAS programs (.sas)
-    di_jobs/      # DI Studio exported job XML
+| | **Case A — legacy plug-in (as observed on 9.4M7)** | **Case B — DI Studio 4.906 (9.4M8) / 4.910 (9.4M9)** |
+|---|---|---|
+| Branch field | None; plug-in works on `master` | **Branch** field in Git Plug-in options |
+| Developer pushes to | `master` (shared) | `feature/<topic>` (one per developer/change) |
+| Promotion | PR/MR **master → main** | PR/MR **feature/<topic> → main** |
+| Protected branch | `main` | `main` |
+| Trade-off | Shared `master` mixes changes; coordinate one change at a time | Clean isolation per change — **recommended** |
+
+**Rules that apply to both:**
+
+1. Create `main`/`master`/feature branches **from each other** — never as independent first commits (unrelated histories → "There isn't anything to compare").
+2. Prepare `Archives.xml`, tests and pipeline files **before** initializing the plug-in folder.
+3. Protect `main`: pull/merge request, ≥1 approval, required passing pipeline check.
+4. Merge with a **merge commit** when `master` is long-lived (Case A); do not auto-delete `master`.
+
+**Presenter note:** The `master`-only behaviour is what we observed with the legacy plug-in, not documented SAS behaviour. Verify the branch in the plug-in folder (`git -C C:\temp\diftgit branch --show-current`) and on the remote after the first test archive.
+
+---
+
+## SLIDE 13 — Repository Structure for SAS 9 Projects
+
+### Recommended Layout (any Git host)
+
+```text
+diftgit/
+  Archives.xml        # maintained by the DI Studio Git plug-in
+  *.spk               # archived DI jobs (pushed by the plug-in)
+  src/sas/            # hand-written SAS programs and macros
   tests/
-    unit/         # %assert-based unit test SAS programs
-    integration/  # Integration test SAS programs
-    dq/           # Data quality check programs
-    recon/        # Reconciliation programs
-  jenkins/        # Jenkinsfile and helper PowerShell scripts
-  deploy/         # Deployment SAS programs
-  test-results/   # JUnit XML output (gitignored)
+    smoke_test.sas    # proves the runner can start SAS
+    unit/             # SASUnit / %assert unit tests
+    integration/      # multi-job sequence tests
+    dq/               # data quality checks
+    recon/            # source-to-target reconciliation
+  ci/
+    run_di_job_tests.ps1   # site adapter: import, deploy, run, test in TEST
+  .github/workflows/ci.yml # Path G
+  .gitlab-ci.yml           # Path L
+  jenkins/Jenkinsfile      # Path J
+  test-results/            # runtime JUnit XML + evidence (gitignored)
 ```
 
 **Branch strategy:**
 
 | Branch | Purpose | Protection |
 |---|---|---|
-| `main` | Production-ready code | Pipeline pass + 2 approvals required |
-| `develop` | Integration of completed features | Pipeline pass required |
-| `feature/*` | Individual feature development | No restrictions |
+| `main` | Approved, tested code | PR/MR + approvals + required green pipeline |
+| `feature/*` (Case B) or `master` (Case A) | Work pushed by the DI Studio plug-in | Pipeline runs on every push |
 
-**Key rule:** Nothing merges to `main` without a green Jenkins pipeline and two peer approvals. This enforces the CI/CD quality gate at the source control layer.
+**Key rule:** nothing reaches `main` without a green pipeline **for the latest commit** and peer approval.
 
 ---
 
-## SLIDE 13 — Jenkins Pipeline for SAS 9.4 — Stage Overview
+## SLIDE 14 — Pipeline Stages for SAS 9.4 (tool-neutral)
 
-### 8-Stage Declarative Pipeline
+### What every orchestrator must do
 
-```
-Checkout  ►  Syntax Check  ►  Unit Tests  ►  Integration Tests
-                                                    │
-         Archive & Report  ◄  Deploy to DW  ◄  DQ Checks  ►  Reconciliation
+```text
+Checkout ► Smoke test ► Import .spk ► Deploy job ► Run job in TEST ► Unit / DQ / Recon tests ► Publish evidence ► Gate merge
 ```
 
 | Stage | What Happens | Failure Action |
 |---|---|---|
-| **1 — Checkout** | `git clone`/pull to `D:\Workshop\sas_qmm_etl_bi_testing` | Abort pipeline |
-| **2 — SAS Syntax Check** | Run each `.sas` with `-syntaxcheck`; scan log for ERROR | Fail build |
-| **3 — Unit Tests** | Run `tests\unit\run_all_unit_tests.sas`; parse log; generate JUnit XML | Fail build |
-| **4 — Integration Tests** | Run `tests\integration\run_all_integration_tests.sas`; same log parsing | Fail build |
-| **5 — DQ Checks** | Run DQ SAS program; check CSV audit log for FAIL rows | Fail build |
-| **6 — Reconciliation** | Run recon SAS program; check `RECON_AUDIT_LOG` for FAIL rows | Fail build |
-| **7 — Deploy to DW** | `main` branch only — run `deploy\deploy_to_dw.sas` | Fail build |
-| **8 — Archive & Report** | Archive logs, publish JUnit results, send email notification | Warning only |
+| **1 — Checkout** | Fetch the proposed revision | Abort |
+| **2 — Smoke test** | `sas.exe -sysin tests\smoke_test.sas`; proves SAS starts under the agent account | Fail |
+| **3 — Import** | `ImportPackage` loads the changed `.spk` into the **TEST** metadata | Fail |
+| **4 — Deploy** | `DeployJobs` generates the deployed `.sas` for the batch server | Fail |
+| **5 — Run** | Run the deployed job in batch on TEST data | Fail |
+| **6 — Tests** | Unit tests, `PROC COMPARE` vs baseline, DQ and reconciliation checks → JUnit XML | Fail |
+| **7 — Evidence** | Upload logs, listings, JUnit XML, evidence JSON — **always**, also on failure | Warn |
+| **8 — Gate** | Required status check on PR/MR + review before merge to `main` | Block merge |
 
-**Instructor note:** Stages 2–6 run on every branch. Stage 7 is gated to `main` only via a `when { branch 'main' }` condition in the Jenkinsfile.
+**How SAS reports failure — check both:**
+
+| Signal | Meaning |
+|---|---|
+| Return code `0` | Completed without warnings or errors |
+| Return code `1` | Completed with warnings |
+| Return code `2` or higher | Errors, or `%abort` / `ABORT` with a return code |
+| Log scan for `^ERROR` and test `FAIL` lines | Catches errors that a program handled without changing the return code |
+
+**Presenter note:** Make test programs fail loudly: `%abort return 12;` on a failed assertion guarantees a nonzero return code. Then the orchestrator only needs to propagate the exit code and keep the log scan as a safety net. `ImportPackage`/`DeployJobs` options depend on the installation — confirm them with `-?` on the TEST server.
 
 ---
 
-## SLIDE 14 — SAS Log Parsing & JUnit XML Pattern
+## SLIDE 14b — Choosing an Orchestrator
 
-### Connecting SAS Batch Results to Jenkins
+### Capabilities matter, tools are exchangeable
 
-**SAS batch execution command:**
+| | **Jenkins** | **GitHub Actions** | **GitLab CI/CD** |
+|---|---|---|---|
+| Pipeline file | `Jenkinsfile` | `.github/workflows/ci.yml` | `.gitlab-ci.yml` |
+| Execution on SAS machine | Jenkins **agent** (inbound/WebSocket or SSH) | **Self-hosted runner** (Windows service) | **GitLab Runner**, shell executor (Windows service) |
+| Network | Agent ↔ controller; webhook from Git host to Jenkins | Runner connects **outbound** HTTPS only | Runner connects **outbound** HTTPS only |
+| Extra server | Jenkins controller to install and maintain | None (github.com) | None (gitlab.com) or your self-managed GitLab |
+| Test results | JUnit plug-in, Blue Ocean | Artifacts; JUnit via marketplace action (optional) | `artifacts:reports:junit` — shown **in the MR** |
+| Merge gate | Status reported back to Git host | Branch protection / rulesets: required check | Protected branch + "Pipelines must succeed" |
+| Best fit | Existing Jenkins estate | Code already on GitHub | Code on GitLab, on-premises Git hosting |
 
-```bat
-"D:\Program Files\SASHome\SASFoundation\9.4\sas.exe" ^
-  -sysin D:\Workshop\sas_qmm_etl_bi_testing\tests\unit\run_all_unit_tests.sas ^
-  -log  D:\Workshop\sas_qmm_etl_bi_testing\logs\unit_tests.log ^
-  -config d:\SAS\Config\Lev1\SASApp\sasv9.cfg
+**Presenter note:** GitHub is also available on-premises as GitHub Enterprise Server; GitLab offers both SaaS and self-managed. Ask the customer which Git host they already run — that usually decides the path.
+
+---
+
+# PATH J — Jenkins
+
+---
+
+## SLIDE J1 — Jenkins Architecture for SAS 9.4
+
+### Controller, agent and webhook
+
+```text
+GitLab/GitHub ──webhook──► Jenkins controller ──► Windows agent on SAS machine ──► SAS 9.4 TEST
+                                   ▲                         │
+                                   └──── status + JUnit ◄────┘
 ```
 
-**PowerShell log parsing (Jenkins post-step):**
+- The **controller** schedules builds; the **agent** on the Windows SAS machine runs the stages.
+- Agent connection options: **inbound agent** started from the Windows machine (connects to the controller over TCP or WebSocket — easiest on Windows), or **SSH** launched by the controller (requires an SSH server on Windows).
+- The Git host calls Jenkins through a **webhook** → Jenkins must be reachable from the Git host.
+
+**Presenter note:** Configuring the agent connection is where most first-time setups stall. If the customer has no Jenkins team, Path G or L avoids running a controller.
+
+---
+
+## SLIDE J2 — Jenkins Pipeline Stages
+
+### Declarative pipeline mapped to Slide 14
+
+| Stage | Jenkinsfile |
+|---|---|
+| Checkout | `checkout scm` |
+| Smoke Test | `powershell` step: `sas.exe` + return code + log scan (use `powershell`, not `bat`, so `exit 1` fails the stage) |
+| DI Job Test | Calls `ci\run_di_job_tests.ps1` (import, deploy, run, unit tests in TEST) — same adapter as Path G/L |
+| Verify Evidence | Checks `job-evidence.json` against `GIT_COMMIT` and the JUnit counts; fails the build |
+| Promote | `when { branch 'main' }` + `input` approval — no implicit production deploy |
+| Evidence | `post { always { archiveArtifacts …; junit 'test-results/*.xml' } }` — `junit` alone only marks UNSTABLE |
+
+Full walkthrough: [`demos/Demo_10_Git_DI_Studio_Workflow.md`](../demos/Demo_10_Git_DI_Studio_Workflow.md)
+
+---
+
+## SLIDE J3 — SAS Log Parsing & JUnit XML in Jenkins
+
+### Connecting SAS batch results to the Jenkins UI
 
 ```powershell
-$logFile = "D:\Workshop\sas_qmm_etl_bi_testing\logs\unit_tests.log"
-$errors = Select-String -Path $logFile -Pattern 'ERROR:|TEST .* FAIL'
-if ($errors.Count -gt 0) { exit 1 }
+$p = Start-Process -FilePath $env:SAS_EXE -ArgumentList $sasArgs -Wait -PassThru -NoNewWindow
+$errors = Select-String -Path $logFile -Pattern '^ERROR|TEST .* FAIL'
+if ($p.ExitCode -ge 2 -or $errors) { $errors | % { $_.Line }; exit 1 }
 ```
-
-**JUnit XML structure for SAS test results:**
 
 ```xml
 <testsuite name="SAS Unit Tests" tests="12" failures="1" errors="0">
   <testcase classname="unit.load_customer" name="assert_row_count" time="0.4"/>
   <testcase classname="unit.load_customer" name="assert_no_nulls" time="0.3">
-    <failure message="NULL values found in CUSTOMER_ID: 3 rows">
-      Expected: 0 null rows  Actual: 3 null rows
-    </failure>
+    <failure message="NULL values found in CUSTOMER_ID: 3 rows"/>
   </testcase>
-  <testcase classname="unit.load_product" name="assert_row_count" time="0.5"/>
 </testsuite>
 ```
 
-**How it ties together:**
-- Each `%assert` macro call in SAS maps to one `<testcase>` element.
-- A failing assertion writes a `<failure>` child element with the reason.
-- The `%assert` macro writes this XML directly to `test-results/unit_tests.xml`.
-- Jenkins reads `test-results/**/*.xml` and displays pass/fail counts natively in the build dashboard — no plugin configuration needed beyond the standard JUnit publisher.
+Each `%assert` call → one `<testcase>`; a failed assertion → `<failure>`. The Jenkins **JUnit** step publishes pass/fail counts and trends.
 
 ---
 
-## SLIDE 15 — Module 10 Checkpoint
+# PATH G — GitHub Actions
+
+---
+
+## SLIDE G1 — GitHub Actions Architecture for SAS 9.4
+
+### The self-hosted runner replaces the Jenkins agent
+
+```text
+DI Studio ──push .spk──► github.com (feature/* or master)
+                              │ PR → main
+                              ▼
+        GitHub Actions ──job──► self-hosted Windows runner (label sas94) ──► SAS 9.4 TEST
+                              ▲                              │
+                              └── check status + artifacts ◄─┘
+```
+
+- Runner is a Windows **service** on the SAS machine, connecting **outbound** over HTTPS → no inbound firewall rules, no webhook endpoint.
+- Workflow, secrets, environments, approvals and run history live next to the code.
+- **Security:** private repository, trusted collaborators only, least-privileged runner account with access to **TEST only**. Never run fork PRs on a self-hosted runner.
+
+---
+
+## SLIDE G2 — Setting Up the Runner
+
+### Four steps, about 15 minutes
+
+1. Repository **Settings > Actions > Runners > New self-hosted runner** → Windows x64.
+2. On the SAS machine (admin PowerShell): download into `C:\actions-runner` with the commands shown on the page.
+3. `.\config.cmd --url https://github.com/<user>/diftgit --token <TOKEN> --labels sas94` → **Run as service: Y** → choose a service account that can run SAS.
+4. Check: runner shows **Idle** in GitHub; service `actions.runner.*` runs in `services.msc`.
+
+Full instructions: [`setup_githubrunner.md`](../setup_githubrunner.md#ci-with-github-actions-and-a-self-hosted-windows-runner)
+
+---
+
+## SLIDE G3 — The Workflow File
+
+### `.github/workflows/ci.yml` — two jobs
+
+| Job | Purpose | Passes when |
+|---|---|---|
+| `smoke-test` | Start SAS in batch with `tests\smoke_test.sas` | SAS return code 0 and a log exists |
+| `di-job-test` (needs smoke-test) | Calls `ci\run_di_job_tests.ps1`: import `.spk`, deploy, run in TEST, unit tests | Adapter exit 0 **and** `job-evidence.json` matches this commit **and** JUnit XML has ≥1 test, 0 failures/errors/skips |
+
+```yaml
+on:
+  push:         { branches: [main, master, 'feature/**'] }
+  pull_request: { branches: [main] }
+jobs:
+  smoke-test:
+    runs-on: [self-hosted, windows, sas94]
+  di-job-test:
+    needs: smoke-test
+    runs-on: [self-hosted, windows, sas94]
+    environment: sas-test
+```
+
+- `Start-Process -Wait -PassThru` makes PowerShell wait for `sas.exe` and read its return code.
+- `if: always()` uploads logs and evidence even when a step fails.
+- The `di-job-test` job is **fail-closed**: red until the site adapter exists.
+
+---
+
+## SLIDE G4 — The Quality Gate on `main`
+
+### Turning a green check into a merge rule
+
+- **Settings > Branches / Rules:** on `main` require a pull request, ≥1 approval, required status check **`di-job-test`** (and `smoke-test`), branch up to date before merge.
+- **Settings > Environments > `sas-test`:** TEST-only secrets; optional required reviewers.
+- **Code owners** on `.github/workflows/**`, `ci/**`, `tests/**` → nobody weakens the gate unnoticed.
+
+**Teaching point:** an uploaded artifact is **evidence for the reviewer**, not a gate. The gate is the required check — and the check only goes green when the job itself verified the TEST run.
+
+---
+
+# PATH L — GitLab CI/CD
+
+---
+
+## SLIDE L1 — GitLab Runner Architecture for SAS 9.4
+
+### Same pattern, GitLab vocabulary
+
+| GitHub term | GitLab term |
+|---|---|
+| Pull request (PR) | Merge request (MR) |
+| Self-hosted runner + labels | GitLab Runner (shell executor) + **tags** |
+| `.github/workflows/ci.yml` | `.gitlab-ci.yml` (repository root) |
+| Required status check | **Pipelines must succeed** merge check |
+| Environment `sas-test` | Environment `sas-test` (protected environments/approvals depend on GitLab tier) |
+
+- Runner registered as a **project runner** with tags `sas94, windows`, installed as a Windows service, connects **outbound** to gitlab.com or your self-managed GitLab.
+- Shell executor runs PowerShell on the SAS machine — same SAS batch commands as Path G.
+
+---
+
+## SLIDE L2 — `.gitlab-ci.yml` and JUnit in the MR
+
+### Two stages: smoke and DI job test
+
+```yaml
+stages: [smoke, di-test]
+default:
+  tags: [sas94, windows]
+di-job-test:
+  stage: di-test
+  environment: { name: sas-test }
+  artifacts:
+    when: always
+    paths: [test-results/]
+    reports:
+      junit: test-results/*.xml
+```
+
+- `artifacts:reports:junit` shows test results **directly in the merge request** — the closest equivalent of the Jenkins JUnit view.
+- `workflow:rules` runs MR pipelines and avoids duplicate branch pipelines.
+
+Full file: [`setup_githubrunner.md`, Appendix A](../setup_githubrunner.md#appendix-a-gitlab-cicd-with-a-self-hosted-windows-runner)
+
+---
+
+## SLIDE L3 — The Quality Gate in GitLab
+
+- **Settings > Repository > Protected branches:** `main` — Allowed to push: *No one*; Allowed to merge: *Maintainers*.
+- **Settings > Merge requests > Merge checks:** *Pipelines must succeed*; approvals as your tier allows.
+- **CODEOWNERS** on `.gitlab-ci.yml`, `ci/`, `tests/`.
+
+---
+
+# Wrap-up (all paths)
+
+---
+
+## SLIDE 15 — One Pattern, Three Orchestrators
+
+| Concept | Jenkins | GitHub Actions | GitLab CI/CD |
+|---|---|---|---|
+| Pipeline definition | `Jenkinsfile` | `ci.yml` | `.gitlab-ci.yml` |
+| Executes on SAS machine | Agent | Self-hosted runner | GitLab Runner |
+| Trigger | Webhook | `push` / `pull_request` | `push` / MR pipeline |
+| Test results | `junit` step | Artifacts (+ optional JUnit action) | `reports:junit` in MR |
+| Merge gate | Status sent to Git host | Required status check | Pipelines must succeed |
+
+**Key point:** the SAS parts — smoke test, import, deploy, run, assert, evidence — are identical. Only the wrapper changes.
+
+---
+
+## SLIDE 16 — Module 10 Checkpoint
 
 ### Discussion Questions
 
 1. Which of the 20 QA & Testing topics is least visible in your current DevOps team? What would it take to introduce it?
-2. Your SAS DI Studio pipeline has no source control today. What is the first step you would take to introduce the Git plug-in without disrupting live jobs?
-3. A Jenkins build passes syntax check but the JUnit XML shows three failing `%assert` calls. Walk through the triage steps using the VOICE model indicators.
+2. Your DI jobs have no source control today. What is the first step to introduce the Git plug-in without disrupting live jobs — and which branching case (A or B) applies to your SAS version?
+3. A pipeline is green on the smoke test but the DI job test shows three failing `%assert` calls. Walk through the triage using the VOICE indicators.
+4. Your organisation already runs GitLab on-premises. Which orchestrator would you choose, and what changes in the pipeline?
 
 **Key takeaways:**
+
 - Quality Engineering is a team sport — there is no QA handoff in DevOps.
 - The 20 TMAP topics are the backbone; the CI/CD pipeline is the delivery mechanism.
-- SAS 9.4 supports full DevOps integration via the DI Studio Git plug-in, Jenkins batch execution, and JUnit XML test reporting.
+- SAS 9.4 supports DevOps through the DI Studio Git plug-in, an agent or runner on a Windows SAS machine, batch import/deploy/run, and JUnit-style results — with Jenkins, GitHub Actions or GitLab CI/CD.
+- A merge gate is only as strong as the test it requires: fail closed, require the check, keep the evidence.
 
 **Next:** Module 11 — Capstone: End-to-End Test Automation Lab
 
 ---
 
 ## Resources
-- Workshop repository: https://github.com/paulvanmol/sas_qmm_etl_bi_testing
-- SASUnit: https://github.com/HMS-Analytical-Software/SASUnit
-- Git for Windows: https://git-scm.com/download/win
-- Jenkins: https://www.jenkins.io/download/
-- Blue Ocean Jenkins plugin: https://plugins.jenkins.io/blueocean/
+
+- Workshop repository: [https://github.com/paulvanmol/sas_qmm_etl_bi_testing](https://github.com/paulvanmol/sas_qmm_etl_bi_testing)
+- Setup guide (GitHub runner, GitLab runner appendix): [`setup_githubrunner.md`](../setup_githubrunner.md)
+- Demo 10 (Jenkins): [`demos/Demo_10_Git_DI_Studio_Workflow.md`](../demos/Demo_10_Git_DI_Studio_Workflow.md)
+- Demo 10b (GitHub Actions, GitLab variant): [`demos/Demo_10b_GitHub_Actions_DI_Studio.md`](../demos/Demo_10b_GitHub_Actions_DI_Studio.md)
+- [SAS DI Developers Unite: The new Git plug-in in Data Integration Studio](https://communities.sas.com/t5/SAS-Communities-Library/SAS-DI-Developers-Unite-The-new-GIT-plug-in-in-Data-Integration/ta-p/549202)
+- [DevOps Applied to SAS 9: SAS Code, GitLab and Jenkins](https://communities.sas.com/t5/SAS-Communities-Library/DevOps-Applied-to-SAS-9-SAS-Code-GitLab-and-Jenkins/ta-p/676039)
+- [DevOps Applied to SAS 9: SAS DI jobs, the Git Plug-in, GitLab and Jenkins](https://communities.sas.com/t5/SAS-Communities-Library/DevOps-Applied-to-SAS-9-SAS-DI-jobs-the-Git-Plug-in-GitLab-and/ta-p/677993)
+- SASUnit: [https://github.com/HMS-Analytical-Software/SASUnit](https://github.com/HMS-Analytical-Software/SASUnit)
+- GitHub Docs: [About self-hosted runners](https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/about-self-hosted-runners)
+- GitLab Docs: [Install GitLab Runner on Windows](https://docs.gitlab.com/runner/install/windows/) · [Unit test reports](https://docs.gitlab.com/ee/ci/testing/unit_test_reports.html)
+- Jenkins: [https://www.jenkins.io/download/](https://www.jenkins.io/download/)
 
 ---
-
 *Module 10 | SAS QMM ETL & BI Testing Workshop*

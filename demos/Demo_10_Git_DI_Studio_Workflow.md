@@ -1,330 +1,428 @@
-﻿# Demo 10 — DI Studio Git Plug-in & Jenkins CI Workflow
+# Demo 10 — DI Studio Git Plug-in & Jenkins CI Pipeline
 
-> 📦 **Repository:** https://github.com/paulvanmol/sas_qmm_etl_bi_testing
-## Connecting SAS DI Studio 4.x to GitLab and Jenkins
+📦 **Repository:** [https://github.com/paulvanmol/sas_qmm_etl_bi_testing](https://github.com/paulvanmol/sas_qmm_etl_bi_testing)
 
-**SAS 9.4 | DI Studio 4.x | GitLab | Jenkins**
+**SAS 9.4 | DI Studio 4.9x | GitLab or GitHub | Jenkins with a Windows agent**
+**Slides:** Module 10, common slides 10–14b + Path J (J1–J3) · **Alternative:** [Demo 10b — GitHub Actions / GitLab runner](Demo_10b_GitHub_Actions_DI_Studio.md) · **Setup:** [`setup_githubrunner.md`](../setup_githubrunner.md) (DI Studio and Git parts; [Appendix B](../setup_githubrunner.md#appendix-b-jenkins-agent-existing-path-j) for Jenkins)
+
+> **Status:** the Jenkins steps follow the Jenkins documentation and the SAS Communities articles listed under [Resources](#resources), but this version has not yet been validated end-to-end on the workshop image. Run the [dry-run checklist](#part-0--dry-run-checklist-day-before) before each delivery.
+
+**Duration:** 15 minutes live (+ optional 5 minutes for the failing-test scenario)
+
+## Storyline
+
+> "A developer changes a DI job. The change is versioned from DI Studio, tested automatically by Jenkins on a SAS TEST machine, and can only reach `main` when the pipeline is green and a colleague approves."
+
+| Step | What the audience sees | TMAP link (Module 10 Section A) |
+|---|---|---|
+| 1 | Jenkins controller and the Windows agent on the SAS machine | Infrastructure, Tooling |
+| 2 | Archive a DI job from DI Studio to a branch | Configuration management |
+| 3 | Merge/pull request → webhook → Jenkins build starts | Reviewing, Test Automation |
+| 4 | Smoke test, DI job test, JUnit results, archived evidence | Test Execution, Investigate & Assess Outcome |
+| 5 | Failing test blocks the merge | Quality gate, Anomaly Management |
+| 6 | Fix, green build, review, merge | Continuous Improvement |
+
+The SAS parts — smoke test, import, deploy, run, assert, evidence — are **identical** to Demo 10b. Only the orchestrator differs: a Jenkins controller and agent instead of a self-hosted runner.
+
+---
+
+## Part 0 — Dry-run checklist (day before)
+
+| # | Check | How to verify |
+|---|---|---|
+| 1 | Repository `diftgit` (GitLab or GitHub, **private**) contains `Archives.xml`, `tests/smoke_test.sas` and `jenkins/Jenkinsfile` on `main` (Case B) or `master` (Case A) | Git host web UI |
+| 2 | Branch `feature/list-job` exists, created **from** `main` (Case B) | Branch list |
+| 3 | DI Studio Git plug-in initialized on the right branch | `git -C C:\temp\diftgit branch --show-current` |
+| 4 | Jenkins controller reachable from the Git host (webhook) | Git host webhook test delivery → HTTP 200 |
+| 5 | Windows agent `sas94-win` **online** with label `sas94` | **Manage Jenkins > Nodes** |
+| 6 | SAS starts in batch under the agent's account | On the agent machine, as that account: `"C:\Program Files\SASHome\SASFoundation\9.4\sas.exe" -sysin tests\smoke_test.sas -log smoke.log -nosplash` → return code 0 |
+| 7 | Multibranch Pipeline `diftgit` discovers `main` and the feature branch / MRs / PRs | Jenkins job page |
+| 8 | `main` protected; merge requires a successful pipeline and an approval | Part 6 |
+| 9 | Job `List_Job` with a **User Written** node exists in DI Studio | DI Studio Folders |
+| 10 | A second account (or co-presenter) can approve | Project members |
+
+**Decide which DI job test mode you show** (same as Demo 10b):
+
+| Mode | When | What the audience sees |
+|---|---|---|
+| **A — Adapter installed** | `ci/run_di_job_tests.ps1` works against your TEST environment ([Demo 10b Appendix](Demo_10b_GitHub_Actions_DI_Studio.md#appendix--ci-adapter-skeleton)) | Stage **DI Job Test** green, JUnit results in Jenkins, evidence archived |
+| **B — Fail-closed** | No TEST adapter yet | **Smoke Test** green, **DI Job Test** red with *Missing ci/run_di_job_tests.ps1* — teaching point: **no evidence, no merge** |
+
+For Mode B, the merge gate also blocks your demo merge. Either show the blocked state as the end point, or temporarily remove the DI Job Test stage on a demo branch — and say so.
 
 ---
 
 ## Part 1 — Prerequisites & Environment
 
-Before starting, confirm that every item below is in place. The demo will not run if any prerequisite is missing.
-
 | Prerequisite | How to verify |
 |---|---|
-| SAS 9.4 installed on the SAS server | `sas -version` from a cmd prompt |
-| DI Studio 4.x client installed | Open DI Studio; check **Help > About** |
-| Git client on the SAS server | `git --version` → must return 2.x or higher |
-| GitLab repository created | Browse to `http://gitlab.demo.sas.com/sas-workshop/qmm-testing.git` |
-| Jenkins server reachable from the SAS server | `http://<jenkins-server>:8085` loads in a browser |
-| Jenkins SAS batch agent configured | Jenkins **Manage Nodes** shows the agent as online |
-| PowerShell 5.1+ on the Jenkins agent | `$PSVersionTable.PSVersion` from a PS prompt |
-| Windows OS on SAS Server | The DI Studio Git plug-in GUI requires the SAS server to run on Windows. Remote Linux/AWS SAS servers are not supported. Use command-line Git + Jenkins on Linux instead. |
+| SAS 9.4M7 or later, DI Studio **4.904 or later** (4.906 / 4.910 for the Branch field) | DI Studio **Help > About** |
+| CVS and SVN plug-ins removed from SAS Home | Only `sas.dbuilder.versioncontrol.git…` folders remain — see setup guide |
+| Git for Windows on the **DI Studio machine** | `git --version` |
+| Repository `diftgit` on GitLab or GitHub, with a personal access token | GitLab scopes `read_repository`, `write_repository`; GitHub fine-grained **Contents: Read and write** |
+| Jenkins controller with the **Pipeline**, **Git**, **JUnit** plug-ins, plus **GitLab Branch Source** *or* **GitHub Branch Source** | **Manage Jenkins > Plugins > Installed** |
+| Windows **agent** on the SAS TEST machine, with Java supported by your Jenkins version and Git for Windows | **Manage Jenkins > Nodes** shows it online |
+| Windows PowerShell 5.1+ on the agent | `$PSVersionTable.PSVersion` |
 
-> **Note:** The Git client must be on the `PATH` of the user account that runs DI Studio on the SAS server. Run `git --version` as that user (or in the same session) to confirm it resolves.
+**Where things run:**
 
----
-
-## Part 2 — Configure the DI Studio Git Plug-in
-
-> ⚠️ **Windows Only:** The DI Studio Git plug-in GUI works only when the SAS Application Server runs on Windows. If your SAS server runs on Linux or AWS, the Git menu will not appear in DI Studio preferences. In that case, use manual XML export combined with command-line Git and a Jenkins webhook instead.
-
-### 2.1 Open the Git Plug-in Settings
-
-1. Launch **DI Studio 4.x** and connect to your SAS Metadata Server.
-2. From the menu bar choose **Tools > Options**.
-3. In the left tree, expand **SAS DI Studio** and select **Git Plug-in**.
-
-> **Tip:** If the **Git Plug-in** node does not appear, the plug-in has not been deployed to your SAS Application Server. Ask your SAS administrator to run the DI Studio 4.x plug-in installer and restart the metadata server.
-
-### 2.2 Configure Repository Settings
-
-4. Set **Local repository path** to:
-   ```
-   D:\Workshop\sas_qmm_etl_bi_testing\di_jobs
-   ```
-   This is the folder where DI Studio exports job XML files before committing. The folder must exist; create it if needed:
-   ```bat
-   mkdir D:\Workshop\sas_qmm_etl_bi_testing\di_jobs
-   ```
-
-5. Set **Remote URL** to:
-   ```
-   http://gitlab.demo.sas.com/sas-workshop/qmm-testing.git
-   ```
-
-6. Set **Username** to your GitLab username (e.g., `sas-etl-dev`).
-
-7. Set **Personal Access Token (PAT)** — obtain a PAT from GitLab:
-   - Log in to GitLab → **User menu (top-right) > Preferences > Access Tokens**.
-   - Name the token (e.g., `di-studio-plugin`), set an expiry date, and tick the scopes **read_repository** and **write_repository**.
-   - Click **Create personal access token** and copy the value immediately (GitLab shows it only once).
-   - Paste the token into the DI Studio **Personal Access Token** field.
-
-   > **Note:** DI Studio stores credentials in the SAS metadata server keystore (an encrypted store backed by the SAS proprietary security layer). Never save PATs in plain-text files, scripts, or Notepad documents.
-
-8. Set **Branch** to `develop`. Day-to-day job work goes on `develop`; promote to `main` only via a GitLab merge request (see Part 4, step 9).
-
-9. Click **Test Connection**. A green tick confirms DI Studio can reach the GitLab repository with the supplied credentials. A red cross means one of: wrong URL, PAT scope too narrow, firewall blocking port 80/443, or SSL certificate not trusted — see the troubleshooting table in Part 7.
-
-10. Click **OK** to save.
-
-> **Tip:** If your GitLab server uses HTTPS with a self-signed or internal CA certificate, run the following on the SAS server before testing the connection:
-> ```bat
-> git config --global http.sslCAInfo "d:\certs\internal-ca.crt"
-> ```
+- The **DI Studio Git plug-in** runs in the DI Studio client on Windows and calls `git.exe` on that machine.
+- The **Jenkins agent** runs on the Windows machine that has SAS 9.4 and the batch tools (`sas.exe`, `ImportPackage`, `DeployJobs`) and can reach the **TEST** metadata server.
+- A Linux SAS server can host a Linux agent with the equivalent shell commands; that variant is not covered here.
 
 ---
 
-## Part 3 — Project Repository Structure
+## Part 2 — DI Studio Git Plug-in
 
-### 3.1 Recommended Directory Tree
+Follow the setup guide sections [Configure the Git plug-in in DI Studio](../setup_githubrunner.md#configure-the-git-plug-in-in-di-studio) and [Branching strategies](../setup_githubrunner.md#branching-strategies). In short:
 
-Maintain this layout inside `D:\Workshop\sas_qmm_etl_bi_testing\di_jobs` (the local Git repository). The same structure is shown in the Module 10 slide deck.
+1. **Tools > Options > Git Plug-in**:
 
+   | Field | Value |
+   |---|---|
+   | Git Repository URL | `https://gitlab.example.com/<group>/diftgit.git` or `https://github.com/<user>/diftgit.git` |
+   | Location of Git executable | `C:\Program Files\Git\bin\git.exe` |
+   | Location of Git repository | An **empty** folder, e.g. `C:\temp\diftgit` |
+   | Branch (4.906 / 4.910 only) | `feature/list-job` (Case B) — must already exist on the remote |
+   | Connection type | `https` |
+
+2. Select **Initialize Repository**; sign in with your user name and the personal access token.
+3. Check the branch: `git -C C:\temp\diftgit branch --show-current`.
+
+| | Case A — legacy plug-in (as observed on 9.4M7) | Case B — 4.906 (9.4M8) / 4.910 (9.4M9) |
+|---|---|---|
+| Plug-in pushes to | `master` | `feature/<topic>` |
+| Merge/pull request | `master` → `main` | `feature/<topic>` → `main` |
+
+**What the plug-in does:** **Archive as SAS Package** exports the job as `.spk`, updates `Archives.xml`, commits and pushes with your comment. **Archived SAS Packages** lists versions, compares (**Compare To…**), restores and deletes.
+
+**What it does not do:** deploy or run jobs, create branches or merge. `Jenkinsfile`, tests and scripts are maintained in a **separate clone** or in the Git host's web UI — never inside the plug-in folder.
+
+> If the **Git Plug-in** tab is missing, check the DI Studio version and that the CVS/SVN plug-in folders were moved out of SAS Home (only one version-control plug-in can be active).
+
+---
+
+## Part 3 — Repository Structure
+
+Same layout as Module 10, Slide 13:
+
+```text
+diftgit/
+  Archives.xml             # maintained by the DI Studio Git plug-in
+  List_Job.spk             # archived DI jobs (pushed by the plug-in)
+  src/sas/                 # hand-written SAS programs and macros
+  tests/
+    smoke_test.sas         # proves the agent can start SAS
+    unit/                  # SASUnit / %assert unit tests
+    integration/  dq/  recon/
+  ci/
+    run_di_job_tests.ps1   # site adapter: import, deploy, run, test in TEST (shared with Demo 10b)
+  jenkins/
+    Jenkinsfile            # this demo
+  test-results/            # runtime JUnit XML + evidence (not committed)
+  .gitignore
 ```
-D:\Workshop\sas_qmm_etl_bi_testing\di_jobs\
-├── src\
-│   ├── sas\                   # Hand-written SAS programs
-│   │   ├── macros\
-│   │   └── utilities\
-│   └── di_jobs\               # DI Studio-exported XML job definitions
-│       ├── ETL_Load_Sales_Facts.xml
-│       └── ETL_Load_Customer_Dim.xml
-├── tests\
-│   ├── unit\                  # Unit test SAS programs (one per DI job)
-│   │   └── run_all_unit_tests.sas
-│   ├── integration\           # Multi-job sequence tests
-│   │   └── run_all_integration_tests.sas
-│   ├── dq\                    # Data quality check programs
-│   │   └── run_dq_checks.sas
-│   └── recon\                 # Source-to-target reconciliation programs
-│       └── run_reconciliation.sas
-├── jenkins\
-│   └── Jenkinsfile            # Declarative pipeline definition
-├── deploy\
-│   └── deploy_to_dw.sas       # Production deployment script (main branch only)
-├── test-results\
-│   ├── unit\                  # JUnit XML output written by %assert_finish
-│   ├── integration\
-│   ├── dq\
-│   └── recon\
-└── .gitignore
-```
 
-> **Note:** The `test-results\` folder is committed to the repository so Jenkins can always find a path to publish, but the XML files inside it are written at runtime and should be listed in `.gitignore` as transient artefacts. The folder itself is kept by adding a `.gitkeep` file in each subdirectory.
-
-### 3.2 `.gitignore` Content
-
-Create `D:\Workshop\sas_qmm_etl_bi_testing\di_jobs\.gitignore` with the following content to exclude SAS work files, logs, and other transient output:
+`.gitignore`:
 
 ```gitignore
-# SAS log and list files
+# SAS logs, listings and data written during runs
 *.log
 *.lst
-
-# SAS work library spill files
 *.sas7bdat
 *.sas7bndx
 *.sas7butl
 *.sas7bcat
+*.sas7bitm
+logs/
+test-results/
 
-# SAS work and utility directories
-WORK/
-SASUSER/
-
-# SAS format catalogues written locally
-*.sas7bcat
-
-# Compiled SAS macros
-*.sas7bmac
-
-# Windows thumbnail cache
+# Windows and editors
 Thumbs.db
 desktop.ini
-
-# Runtime test-result XML (kept as .gitkeep placeholders only)
-test-results/**/*.xml
-!test-results/**/.gitkeep
-
-# Editor and IDE metadata
 .vscode/
 *.bak
 *.tmp
 ```
 
----
+> Do **not** ignore `*.spk` or `Archives.xml` — they are what the plug-in versions.
 
-## Part 4 — Exporting and Committing a DI Job
-
-The following steps commit the DI job `ETL_Load_Sales_Facts` from DI Studio to GitLab.
-
-1. In DI Studio, open the **Navigator** pane (**View > Navigator**) and locate the job `ETL_Load_Sales_Facts` under its metadata folder.
-
-2. Right-click `ETL_Load_Sales_Facts` → **Git > Export to Local Repository**. DI Studio serialises the full job definition to:
-   ```
-   D:\Workshop\sas_qmm_etl_bi_testing\di_jobs\src\di_jobs\ETL_Load_Sales_Facts.xml
-   ```
-   The XML contains all mappings, transformations, loop settings, and metadata references for the job.
-
-   > **Note:** If the **Git** submenu is missing from the right-click context menu, the Git plug-in is not activated for the current session. Re-open DI Studio after completing Part 2.
-
-3. Open the Git status panel: **View > Git Status** (or the **Git** tab in the DI Studio toolbar, depending on your plug-in version).
-
-4. Review the diff for `ETL_Load_Sales_Facts.xml`. Confirm that only the expected transformations have changed. Large, unexpected diffs (e.g., every job definition changing) usually indicate a metadata server timestamp issue, not real code changes.
-
-5. Stage the file by ticking the checkbox next to `src/di_jobs/ETL_Load_Sales_Facts.xml` in the Git Status panel.
-
-6. In the **Commit message** field, write a descriptive message following the conventional-commits format:
-   ```
-   feat: add null-check on CUSTOMER_ID in ETL_Load_Sales_Facts
-   ```
-
-7. Click **Commit**. This records the change in the local Git repository at `D:\Workshop\sas_qmm_etl_bi_testing\di_jobs`.
-
-8. Click **Push**. DI Studio pushes the commit to `origin/develop` on GitLab.
-
-   > **Tip:** If the push is rejected with "non-fast-forward", someone else pushed to `develop` since your last pull. Click **Pull** (or run `git pull --rebase` in a command prompt inside `D:\Workshop\sas_qmm_etl_bi_testing\di_jobs`), resolve any conflicts, then push again.
-
-9. In GitLab, navigate to the repository and open a **Merge Request** from `develop` into `main`. Completing the merge request triggers the Jenkins CI pipeline via webhook (configured in Part 6). It also gives a peer reviewer the chance to inspect the XML diff before the change reaches `main`.
+`tests/smoke_test.sas` is the same program as in the setup guide ([Step 3](../setup_githubrunner.md#step-3-add-a-smoke-test-sas-program)); a failed assertion runs `%abort return 12;`.
 
 ---
 
-## Part 5 — SAS Batch Execution Pattern
+## Part 4 — Jenkins Setup
 
-### 5.1 Windows Batch Command
+### 4.1 Windows agent (inbound)
 
-Jenkins invokes SAS in batch mode using the following command. Run it manually first to confirm it works before wiring it into the pipeline.
+This is the step where first-time setups usually stall. The inbound option avoids installing an SSH server on Windows.
 
-```bat
-"D:\Program Files\SASHome\SASFoundation\9.4\sas.exe" ^
-  -sysin D:\Workshop\sas_qmm_etl_bi_testing\tests\unit\run_all_unit_tests.sas ^
-  -log   D:\Workshop\sas_qmm_etl_bi_testing\logs\unit_tests.log ^
-  -config d:\SAS\Config\Lev1\SASApp\sasv9.cfg ^
-  -metaserver sasbap.demo.sas.com ^
-  -metaport 8561 ^
-  -metaprotocol bridge ^
-  -noovp -nosplash
-```
+1. **Manage Jenkins > Nodes > New Node** → name `sas94-win`, **Permanent Agent**.
+2. Settings:
 
-**Flag reference:**
+   | Field | Value |
+   |---|---|
+   | Number of executors | `1` (one SAS test run at a time) |
+   | Remote root directory | `D:\jenkins-agent` |
+   | Labels | `sas94 windows` |
+   | Usage | *Only build jobs with label expressions matching this node* |
+   | Launch method | *Launch agent by connecting it to the controller* (inbound); tick **Use WebSocket** if only the HTTP(S) port is open |
 
-| Flag | Purpose |
-|---|---|
-| `-sysin` | Path to the SAS program to execute |
-| `-log` | Path where SAS writes the execution log |
-| `-config` | Path to the `sasv9.cfg` configuration file for this SAS environment |
-| `-metaserver` | Hostname of the SAS Metadata Server (required for DI jobs that read metadata) |
-| `-metaport` | Metadata Server port (default 8561) |
-| `-metaprotocol bridge` | Connection protocol; use `bridge` for SAS 9.4 |
-| `-noovp` | Suppresses overprint characters in the log (makes log parsing cleaner) |
-| `-nosplash` | Suppresses the SAS startup splash window |
+3. Save. The node page shows a `java -jar agent.jar …` command with a secret. On the SAS machine, as the account that will run SAS:
 
-> **Note:** SAS batch exits with code 0 even when the program contains `ERROR:` lines. Exit code 0 means only that SAS started and finished; it does not mean the program succeeded. Always parse the log file for `ERROR:` and `TEST .* FAIL` patterns.
+   ```powershell
+   mkdir D:\jenkins-agent; cd D:\jenkins-agent
+   Invoke-WebRequest http://<jenkins-server>:8080/jnlpJars/agent.jar -OutFile agent.jar
+   # Paste the command shown on the node page, for example:
+   java -jar agent.jar -url http://<jenkins-server>:8080/ -secret <secret> -name sas94-win -webSocket -workDir D:\jenkins-agent
+   ```
 
-### 5.2 PowerShell Log-Parsing Command
+4. Confirm the node shows **online**. For a permanent setup, run the agent as a **Windows service** (see the Jenkins documentation for running Windows agents as a service) under a dedicated account that can start SAS and has access to **TEST only**. Store the secret in a file, not in scripts in the repository.
 
-After every SAS batch invocation, run the following PowerShell snippet to detect failures. This snippet is used verbatim inside the Jenkinsfile.
+> **SSH alternative:** the controller can launch the agent over SSH, but that requires OpenSSH Server on Windows, SSH credentials in Jenkins and a Java path on the agent. Use it only when your Jenkins team already standardizes on SSH agents.
 
-```powershell
-$logFile = 'D:\Workshop\sas_qmm_etl_bi_testing\logs\unit_tests.log'
-$errors  = Select-String -Path $logFile -Pattern 'ERROR:|TEST .* FAIL'
-if ($errors.Count -gt 0) {
-    Write-Host "SAS test failures detected:"
-    $errors | ForEach-Object { Write-Host $_.Line }
-    exit 1
+### 4.2 Multibranch Pipeline and webhook
+
+A **Multibranch Pipeline** builds every branch and every merge/pull request that contains `jenkins/Jenkinsfile`, and reports the result back to the Git host — that status is what the merge gate uses.
+
+1. **New Item** → `diftgit` → **Multibranch Pipeline**.
+2. **Branch Sources** → *GitLab Project* (GitLab Branch Source plug-in) or *GitHub* (GitHub Branch Source plug-in); credentials: an access token for the repository.
+3. **Behaviours:** discover branches, and discover merge requests (GitLab) / pull requests (GitHub) from origin. Do **not** build merge/pull requests from forks on this agent.
+4. **Build Configuration** → *by Jenkinsfile*, Script Path `jenkins/Jenkinsfile`.
+5. Webhook so builds start immediately:
+   - **GitLab:** configure the GitLab server under **Manage Jenkins > System** with *Manage Web Hooks* enabled, or add a project webhook as described in the GitLab Branch Source plug-in documentation (push and merge request events).
+   - **GitHub:** repository **Settings > Webhooks** → Payload URL `http://<jenkins-server>:8080/github-webhook/`, content type `application/json`, events *Pushes* and *Pull requests*.
+6. Test the delivery from the Git host → HTTP 200; Jenkins starts a scan.
+
+> The Git host must reach Jenkins over the network. If it can't (Jenkins inside the corporate network, repository on gitlab.com or github.com), use periodic scanning as a fallback — or consider Demo 10b, where the runner only needs outbound HTTPS.
+
+### 4.3 The Jenkinsfile
+
+`jenkins/Jenkinsfile`:
+
+```groovy
+pipeline {
+  agent { label 'sas94' }
+
+  options {
+    disableConcurrentBuilds()
+    timeout(time: 60, unit: 'MINUTES')
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+
+  environment {
+    SAS_EXE = 'C:\\Program Files\\SASHome\\SASFoundation\\9.4\\sas.exe'
+  }
+
+  stages {
+    stage('Checkout') {
+      steps { checkout scm }
+    }
+
+    stage('Smoke Test') {
+      steps {
+        powershell '''
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path logs | Out-Null
+          $sasArgs = @('-sysin','tests\\smoke_test.sas','-log','logs\\smoke_test.log',
+                       '-print','logs\\smoke_test.lst','-nosplash','-nologo','-icon')
+          $p = Start-Process -FilePath $env:SAS_EXE -ArgumentList $sasArgs -Wait -PassThru -NoNewWindow
+          Write-Host "SAS return code: $($p.ExitCode)"
+          $errors = Select-String -Path logs\\smoke_test.log -Pattern '^ERROR' -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0 -or $errors) {
+            $errors | ForEach-Object { Write-Host $_.Line }
+            exit 1
+          }
+        '''
+      }
+    }
+
+    stage('DI Job Test') {
+      steps {
+        powershell '''
+          $ErrorActionPreference = 'Stop'
+          Remove-Item test-results -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path test-results | Out-Null
+          if (-not (Test-Path ci\\run_di_job_tests.ps1)) {
+            throw 'Missing ci/run_di_job_tests.ps1: configure the TEST adapter before merging.'
+          }
+          & .\\ci\\run_di_job_tests.ps1 -TestEnvironment TEST -ResultsDir test-results
+          if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Adapter exit code: $LASTEXITCODE" }
+        '''
+      }
+    }
+
+    stage('Verify Evidence') {
+      steps {
+        powershell '''
+          $ErrorActionPreference = 'Stop'
+          $e = Get-Content test-results\\job-evidence.json -Raw | ConvertFrom-Json
+          if ($e.testEnvironment -ne 'TEST' -or $e.revision -ne $env:GIT_COMMIT -or
+              $e.status -ne 'passed' -or [int]$e.sasExitCode -ne 0 -or
+              [string]::IsNullOrWhiteSpace($e.jobName)) {
+            throw 'Execution evidence does not match the tested commit / TEST run'
+          }
+          $tests = 0
+          $reports = @(Get-ChildItem test-results -Filter '*.xml' -File)
+          if ($reports.Count -eq 0) { throw 'Missing JUnit XML results' }
+          foreach ($r in $reports) {
+            [xml]$doc = Get-Content $r.FullName -Raw
+            foreach ($s in $doc.SelectNodes('//testsuite')) {
+              $tests += [int]$s.GetAttribute('tests')
+              if ([int]$s.GetAttribute('failures') -gt 0 -or [int]$s.GetAttribute('errors') -gt 0 -or
+                  [int]$s.GetAttribute('skipped') -gt 0) { throw "Tests failed/errored/skipped: $($r.Name)" }
+            }
+          }
+          if ($tests -lt 1) { throw 'No unit tests were executed' }
+          Write-Host "Verified $tests passing unit tests for TEST revision $env:GIT_COMMIT"
+        '''
+      }
+    }
+
+    stage('Promote') {
+      when { branch 'main' }
+      steps {
+        input message: 'Promote the tested revision to the next environment?', ok: 'Promote'
+        echo 'Call the site promotion process here (separate credentials, separate approval). Not part of this demo.'
+      }
+    }
+  }
+
+  post {
+    always {
+      archiveArtifacts artifacts: 'logs/**, test-results/**', allowEmptyArchive: true
+      junit testResults: 'test-results/*.xml', allowEmptyResults: true
+    }
+  }
 }
-Write-Host "All SAS tests passed."
 ```
 
-The `-Pattern` argument is a regex that catches both runtime SAS errors (`ERROR:`) and test-harness failure lines (`TEST IT01 FAIL`, etc.). The `exit 1` causes the Jenkins step to fail, which stops the pipeline and marks the build red.
+Notes:
 
-> **Tip:** Redirect the PowerShell exit code back to Jenkins by ensuring the pipeline stage uses a `powershell` step (not `bat`). A `powershell` step propagates `exit 1` as a non-zero exit code that Jenkins recognises as a failure.
-
----
-
-## Part 6 — Jenkins Webhook Configuration
-
-### 6.1 Configure the Webhook in GitLab
-
-1. In GitLab, go to your repository (`sas-workshop/qmm-testing`) → **Settings > Webhooks**.
-
-2. Set **URL** to:
-   ```
-   http://<jenkins-server>:8085/project/sas-qmm-cicd
-   ```
-   Replace `<jenkins-server>` with the hostname or IP of your Jenkins server and `sas-qmm-cicd` with the exact name of the Jenkins pipeline job.
-
-3. Tick the following trigger events:
-   - **Push events** — fires when a branch is pushed (covers direct commits to `develop`).
-   - **Merge request events** — fires when a merge request is opened, updated, or merged (covers the `develop → main` merge).
-
-4. In the **Secret token** field, paste the secret token that is configured in the Jenkins GitLab Plugin (see step 6 below).
-
-5. Click **Add webhook**, then click **Test > Push events**. GitLab sends a test payload to Jenkins. A `200 OK` response in the GitLab webhook log means Jenkins received and accepted the trigger.
-
-   > **Note:** If GitLab returns a timeout or connection error, the Jenkins server is not reachable from the GitLab server. Check the firewall rules between your GitLab host and Jenkins host on port 8080 (or whichever port Jenkins is configured on).
-
-### 6.2 Configure the GitLab Plugin in Jenkins
-
-6. In Jenkins, navigate to the `sas-qmm-cicd` pipeline job → **Configure**.
-
-7. Under **Build Triggers**, tick **Build when a change is pushed to GitLab**. This option is provided by the [GitLab Plugin](https://plugins.jenkins.io/gitlab-plugin/).
-
-8. Click **Advanced** next to that trigger to reveal the **Secret token** field. Click **Generate** and copy the value. Paste this token into the GitLab webhook **Secret token** field (Part 6.1, step 4).
-
-9. Click **Save**.
-
-   > **Note:** The GitLab Plugin must already be installed in Jenkins (**Manage Jenkins > Plugin Manager > Installed**). If the trigger option does not appear, install the plugin and restart Jenkins.
+- `agent { label 'sas94' }` runs everything on the SAS TEST machine.
+- **`powershell`, not `bat`:** `exit 1` or `throw` fails the stage reliably. `Start-Process -Wait -PassThru` waits for `sas.exe` and returns its exit code.
+- **Return code and log scan:** SAS in batch normally ends with return code `0` (OK), `1` (warnings) or `2` and higher (errors or `%abort` with a code). The log scan for `^ERROR` is a safety net for errors that a program handled without changing the return code.
+- **Fail closed:** the DI Job Test stage fails when the adapter is missing; Verify Evidence fails unless the evidence matches **this** commit (`GIT_COMMIT`) and at least one test passed.
+- **`junit` alone is not a gate:** failing tests make the `junit` step mark the build **UNSTABLE**, not FAILED. The Verify Evidence stage makes the build fail, so the merge stays blocked.
+- **Promote:** runs only on `main`, waits for a manual approval and does **not** deploy to production by itself. The merge to `main` must not implicitly deploy.
+- The adapter writes `GIT_COMMIT` into `job-evidence.json`; see the [Demo 10b adapter skeleton](Demo_10b_GitHub_Actions_DI_Studio.md#appendix--ci-adapter-skeleton). Metadata credentials come from Jenkins **Credentials** (for example `withCredentials`), never from the repository.
 
 ---
 
-## Part 7 — End-to-End Walkthrough
+## Part 5 — Live demo (15 min)
 
-### 7.1 Full Flow Narrative
+### 5.1 Show the setup (2 min)
 
-The sequence below describes one complete development cycle from code change to deployed result.
+1. **Manage Jenkins > Nodes** → `sas94-win` online, label `sas94`.
+2. Multibranch job `diftgit` → branches and merge/pull requests discovered.
+3. Open `jenkins/Jenkinsfile` in the Git host: stages Checkout → Smoke Test → DI Job Test → Verify Evidence → Promote (main only); `post { always { … } }`.
 
-1. **Developer saves a DI job.** The developer modifies the `ETL_Load_Sales_Facts` job in DI Studio (adds a null-check transformation on `CUSTOMER_ID`).
+**Say:** "The agent on the SAS machine does the work; the controller orchestrates. The SAS commands are the same ones we would run by hand."
 
-2. **Export XML.** The developer right-clicks the job → **Git > Export to Local Repository**. DI Studio writes the updated `ETL_Load_Sales_Facts.xml` to `D:\Workshop\sas_qmm_etl_bi_testing\di_jobs\src\di_jobs\`.
+### 5.2 Change and archive a DI job (3 min)
 
-3. **Commit.** The developer stages the file, writes the commit message (`feat: add null-check on CUSTOMER_ID`), and clicks **Commit**.
+1. DI Studio: show **Tools > Options > Git Plug-in** → Branch `feature/list-job` (Case B).
+2. Open `List_Job`, User Written node, **Code** tab:
 
-4. **Push.** The developer clicks **Push**. The commit lands on `origin/develop` in GitLab. The push event fires the GitLab webhook.
+   ```sas
+   proc setinit; /*version C - demo 10*/; quit;
+   ```
 
-5. **Webhook fires.** GitLab sends a POST to `http://<jenkins-server>:8085/project/sas-qmm-cicd`. Jenkins receives the payload and queues a new build of `sas-qmm-cicd`.
+3. Save. In **Folders**, right-click `List_Job` → **Archive as SAS Package** → name `List_Job`, comment `feat: version C for demo 10` → **OK**.
+4. Git host: branch `feature/list-job` shows the new commit with `List_Job.spk` and `Archives.xml`.
 
-6. **Stage 1 — Checkout.** Jenkins pulls the latest `develop` branch into the Jenkins agent workspace at `D:\Workshop\sas_qmm_etl_bi_testing`.
+**Case A:** identical, but the push lands on `master`.
 
-7. **Stage 2 — SAS Syntax Check.** Jenkins discovers all `.sas` files under `D:\Workshop\sas_qmm_etl_bi_testing\src`, runs each through `sas.exe -syntaxcheck`, and parses the resulting logs for `ERROR:`. Any syntax error fails the build here, before any test runs.
+### 5.3 Open the merge/pull request (2 min)
 
-8. **Stage 3 — Unit Tests.** Jenkins runs `run_all_unit_tests.sas` in SAS batch mode. The `%assert_finish` macro writes JUnit XML to `D:\Workshop\sas_qmm_etl_bi_testing\test-results\unit\`. Jenkins parses the SAS log and publishes the JUnit XML. Test results appear in the Jenkins build page.
+1. **GitLab:** merge request, source `feature/list-job` (Case A: `master`) → target `main`.
+   **GitHub:** pull request, base `main` ← compare `feature/list-job` (Case A: `master`).
+2. Add a description and a reviewer.
+3. Jenkins starts a build for the MR/PR (webhook); the MR/PR shows the pipeline status as **running**.
 
-9. **Stage 4 — Integration Tests.** The same pattern runs `run_all_integration_tests.sas`, covering multi-job sequences and cross-system data flows.
+### 5.4 Watch the build and inspect the evidence (4 min)
 
-10. **Stage 5 — DQ Checks.** `run_dq_checks.sas` runs all data-quality assertions (completeness, accuracy, uniqueness). The DQ audit CSV is parsed for `FAIL` rows.
+1. Open the build (classic UI **Stage View**, or Blue Ocean if installed).
+2. **Smoke Test** → console shows `SAS return code: 0`.
+3. **Mode A:** **DI Job Test** and **Verify Evidence** green → *Verified N passing unit tests for TEST revision <sha>*; the build page shows **Test Result** with the JUnit counts; **Build Artifacts** contain logs, JUnit XML and `job-evidence.json`.
+   **Mode B:** **DI Job Test** red with *Missing ci/run_di_job_tests.ps1*.
+4. Back in the MR/PR: the status from Jenkins is shown; with a red status, the merge is blocked.
 
-11. **Stage 6 — Reconciliation.** `run_reconciliation.sas` compares source and target row counts and financial totals. The reconciliation audit CSV is parsed for `FAIL` rows.
+**Say (Mode B):** "Red is correct. Without an adapter that really imports, deploys and runs the job in TEST, there is no proof — so the gate stays closed."
 
-12. **If all stages pass:** The developer opens a **Merge Request** in GitLab from `develop` to `main`. After peer review and approval, the merge completes.
+### 5.5 Optional: a failing test blocks the merge (5 min)
 
-13. **Stage 7 — Deploy to DW (main branch only).** The merge to `main` fires another webhook trigger. Jenkins detects `branch == main`, runs `deploy_to_dw.sas`, and parses its log. A clean log means the new DI job logic is deployed to the data warehouse.
+1. On `feature/list-job`, edit `tests/smoke_test.sas` in the Git host web UI: `%if &nobs ne 11 %then %do;` → commit.
+2. Jenkins builds the new commit; **Smoke Test** fails with an `ERROR: Smoke test failed…` line and a non-zero return code (`%abort return 12`).
+3. The MR/PR shows the failed pipeline; merge blocked.
+4. Revert to `ne 10` → green again.
 
-14. **Stage 8 — Archive & Report.** All logs are archived to Jenkins. JUnit XML is re-published for a consolidated test-results view. An email is sent to the committer and any culprit addresses. Results are visible in **Jenkins Blue Ocean** (graphical pipeline view) or the classic UI build page.
+> Editing on the Git host makes the plug-in checkout fall behind `feature/list-job`. Refresh/re-initialize the plug-in on that branch (after safeguarding local work) before the next archive — or use a separate demo branch.
 
-### 7.2 Troubleshooting
+### 5.6 Review and merge (1 min)
 
-| Problem | Likely Cause | Fix |
+1. Reviewer approves; merge with a **merge commit**.
+2. Jenkins builds `main`; the **Promote** stage waits for input — show it, then **Abort** for the demo.
+3. Case B: delete `feature/list-job`. Case A: **keep** `master`.
+
+**Close with:** "Versioned job, automated SAS tests in TEST, kept evidence, required review. Demo 10b does the same with a runner instead of a Jenkins server."
+
+---
+
+## Part 6 — Merge gate on the Git host
+
+Jenkins reports the build status; the **Git host** enforces it.
+
+| | GitLab | GitHub |
 |---|---|---|
-| DI Studio Git plug-in cannot connect to GitLab | PAT scope too narrow, firewall blocking port 80/443, or GitLab SSL certificate not trusted by the SAS server JVM | Verify PAT has `read_repository` and `write_repository` scope. Test with `git ls-remote <url>` from a cmd prompt on the SAS server. If SSL fails, add the CA cert with `git config --global http.sslCAInfo`. |
-| SAS batch exits with code 0 but Jenkins marks the build green despite `ERROR:` in the log | SAS exit code is unreliable for detecting program errors; it only reflects whether SAS itself started and finished | Always use the PowerShell log-parsing step (Part 5.2) after every `bat` SAS invocation. Never rely on exit code alone. |
-| Jenkins cannot find `sas.exe` | The PATH on the Jenkins agent does not include the SAS installation directory | Use the full absolute path `D:\Program Files\SASHome\SASFoundation\9.4\sas.exe` in the Jenkinsfile `environment` block. Verify by running the command manually on the Jenkins agent node. |
-| JUnit XML not published in Jenkins (test results panel shows "No results") | The `test-results/**/*.xml` glob does not match the actual output path, or `%assert_finish` never ran | Confirm that `%assert_finish` is called at the end of your SAS test program. Run the test SAS file manually and verify the XML file exists at the expected path before the Jenkins publish step fires. |
-| Webhook not triggering Jenkins after a push to GitLab | GitLab cannot reach the Jenkins server over the network, or the secret token does not match | In GitLab, open **Settings > Webhooks**, find your webhook, and click **Edit** to view the recent delivery log. A `Connection refused` or timeout error means a network or firewall issue. A `403` means the secret token in GitLab and Jenkins do not match — regenerate and re-paste. |
-| Git plug-in not available on Linux/AWS | Git menu missing in DI Studio preferences — plug-in only supported on Windows SAS Application Server | Use manual XML export + command-line Git. Trigger Jenkins via GitLab webhook. |
+| Protect `main` | **Settings > Repository > Protected branches**: push *No one*, merge *Maintainers* | **Settings > Branches / Rules**: require a pull request |
+| Require the pipeline | **Settings > Merge requests**: *Pipelines must succeed* | Required status check from Jenkins (name as reported by the Branch Source plug-in, e.g. `continuous-integration/jenkins/pr-merge`) |
+| Approvals | Approval rules (tier-dependent) | ≥1 required approval |
+| Protect pipeline files | `CODEOWNERS` on `jenkins/`, `ci/`, `tests/` | `CODEOWNERS` on `jenkins/`, `ci/`, `tests/` |
+
+> A required status only appears in GitHub's list after Jenkins has reported it once. Run one build first, then select it.
 
 ---
 
+## Part 7 — Troubleshooting
+
+| Problem | Likely cause | Fix |
+|---|---|---|
+| DI Studio push fails with authentication error | Wrong token or scope | GitLab: `read_repository` + `write_repository`; GitHub: Contents read/write. Test with `git ls-remote <url>` on the DI Studio machine |
+| SSL error to self-managed GitLab | Internal CA not trusted by Git | `git config --global http.sslCAInfo "C:\certs\internal-ca.crt"` |
+| Plug-in push rejected (non-fast-forward) | Plug-in checkout behind the remote branch | Refresh/re-initialize on the configured branch; reconcile in a separate clone |
+| MR/PR: "There isn't anything to compare" | Branches with unrelated histories | Setup guide, *Avoid unrelated histories* |
+| Agent offline / cannot connect | Firewall, wrong URL or secret | Use **WebSocket** over the HTTP(S) port; check the `-url` and secret on the node page |
+| Build waits for `sas94` | Node label differs or agent offline | Check node labels and status |
+| `sas.exe` not found | Path differs | Correct `SAS_EXE` in the Jenkinsfile; run the command manually on the agent |
+| SAS return code 2, empty or missing log | SAS cannot start under the agent account | Run the same command as that account; check license and config access |
+| Tests fail but build is yellow, not red | `junit` marks UNSTABLE only | Keep the **Verify Evidence** stage; it fails the build |
+| Webhook not triggering | Git host cannot reach Jenkins, or wrong URL/secret | Check the webhook delivery log: timeout → network; 403/404 → URL or token; fallback: periodic scan |
+| Status not shown in MR/PR | Plain Pipeline job instead of Multibranch, or missing Branch Source plug-in | Use a Multibranch Pipeline with GitLab/GitHub Branch Source |
+
+---
+
+## Mapping to Demo 10b
+
+| Concept | Demo 10 (Jenkins) | Demo 10b (GitHub Actions) | GitLab variant |
+|---|---|---|---|
+| Pipeline file | `jenkins/Jenkinsfile` | `.github/workflows/ci.yml` | `.gitlab-ci.yml` |
+| Runs on SAS machine | Agent `sas94-win` (inbound) | Self-hosted runner, label `sas94` | GitLab Runner, tag `sas94` |
+| Trigger | Webhook → Multibranch scan | `push` / `pull_request` | Branch / MR pipeline |
+| Commit in evidence | `GIT_COMMIT` | `GITHUB_SHA` | `CI_COMMIT_SHA` |
+| Test results | `junit` step + archived artifacts | Artifacts | `artifacts:reports:junit` in MR |
+| Gate | Status reported to Git host | Required status check | Pipelines must succeed |
+
+---
+
+## Resources
+
+- [DevOps Applied to SAS 9: SAS Code, GitLab and Jenkins](https://communities.sas.com/t5/SAS-Communities-Library/DevOps-Applied-to-SAS-9-SAS-Code-GitLab-and-Jenkins/ta-p/676039)
+- [DevOps Applied to SAS 9: SAS DI jobs, the Git Plug-in, GitLab and Jenkins](https://communities.sas.com/t5/SAS-Communities-Library/DevOps-Applied-to-SAS-9-SAS-DI-jobs-the-Git-Plug-in-GitLab-and/ta-p/677993)
+- [SAS DI Developers Unite: The new Git plug-in in Data Integration Studio](https://communities.sas.com/t5/SAS-Communities-Library/SAS-DI-Developers-Unite-The-new-GIT-plug-in-in-Data-Integration/ta-p/549202)
+- Jenkins: [Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/) · [Managing nodes](https://www.jenkins.io/doc/book/managing/nodes/) · [JUnit plug-in](https://plugins.jenkins.io/junit/)
+- [GitLab Branch Source plug-in](https://plugins.jenkins.io/gitlab-branch-source/) · [GitHub Branch Source plug-in](https://plugins.jenkins.io/github-branch-source/)
+- SASUnit: [https://github.com/HMS-Analytical-Software/SASUnit](https://github.com/HMS-Analytical-Software/SASUnit)
+
+---
 *SAS QMM ETL & BI Testing Workshop — Demo 10*
